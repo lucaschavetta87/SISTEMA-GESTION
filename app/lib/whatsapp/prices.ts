@@ -46,6 +46,41 @@ function texto(valor: unknown): string {
   return valor === null || valor === undefined ? '' : String(valor).trim();
 }
 
+function normalizar(valor: unknown): string {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Texto normalizado que se guarda junto a cada precio para que la busqueda no
+ * dependa de acentos ni mayusculas ("bateria" encuentra "Batería").
+ */
+export function normalizarBusqueda(...partes: unknown[]): string {
+  return normalizar(partes.map(texto).filter(Boolean).join(' '))
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 600);
+}
+
+// Palabras que no aportan al repuesto buscado ("cuanto sale cambiar la...").
+const PALABRAS_VACIAS = new Set([
+  'de', 'del', 'la', 'las', 'el', 'los', 'un', 'una', 'unos', 'unas', 'y', 'o', 'u',
+  'para', 'por', 'con', 'sin', 'mi', 'mis', 'me', 'te', 'se', 'que', 'como', 'cual',
+  'cuanto', 'cuanta', 'cuantos', 'cuantas', 'sale', 'salen', 'salir', 'sacar',
+  'cambiar', 'cambia', 'cambio', 'cambian', 'precio', 'precios', 'costo', 'cuesta',
+  'reparar', 'reparacion', 'arreglar', 'arreglo', 'necesito', 'quiero', 'quisiera',
+  'hola', 'buenas', 'buen', 'dia', 'tardes', 'noches', 'favor', 'gracias', 'es', 'son',
+]);
+
+function palabras(valor: string): string[] {
+  return normalizar(valor)
+    .split(/[^a-z0-9]+/)
+    .filter((p) => (p.length >= 2 || /\d/.test(p)) && !PALABRAS_VACIAS.has(p));
+}
+
 /** Busca repuestos y devuelve SOLO el precio final (nunca el costo). */
 export async function buscarPrecioRepuesto(args: {
   termino?: string;
@@ -60,22 +95,32 @@ export async function buscarPrecioRepuesto(args: {
     return { total: 0, repuestos: [], aviso: 'Falta el repuesto o modelo a buscar.' };
   }
 
-  const patron = `%${(termino || modelo || marca).replace(/[%_,()*\\]/g, ' ')}%`;
+  const tokensTermino = palabras(termino);
+  const tokens = Array.from(
+    new Set([...tokensTermino, ...palabras(marca), ...palabras(modelo)]),
+  );
+
+  // Si todo lo que vino son palabras vacias, usamos el texto crudo.
+  if (!tokens.length) {
+    const crudo = normalizar(termino || modelo || marca)
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    tokens.push(...crudo.split(' ').filter(Boolean));
+  }
+  if (!tokens.length) {
+    return { total: 0, repuestos: [], aviso: 'No hay coincidencias en la lista de precios. Consultar en el local.' };
+  }
 
   let q = supabase
     .from('whatsapp_price_items')
     .select('repuesto, marca, modelo, categoria, precio_costo, precio_final')
     .eq('activo', true);
 
-  // Se busca por cualquiera de los campos descriptivos.
-  q = q.or(
-    `repuesto.ilike.${patron},marca.ilike.${patron},modelo.ilike.${patron},categoria.ilike.${patron}`,
-  );
+  // Busqueda amplia sobre el texto normalizado; luego filtramos en memoria
+  // para exigir que esten todos los datos (repuesto + marca + modelo).
+  q = q.or(tokens.map((t) => `busqueda.ilike.%${t}%`).join(','));
 
-  if (marca) q = q.ilike('marca', `%${marca.replace(/[%_,()*\\]/g, ' ')}%`);
-  if (modelo) q = q.ilike('modelo', `%${modelo.replace(/[%_,()*\\]/g, ' ')}%`);
-
-  const { data, error } = await q.order('repuesto', { ascending: true }).limit(15);
+  const { data, error } = await q.order('repuesto', { ascending: true }).limit(300);
 
   if (error) {
     return {
@@ -85,16 +130,31 @@ export async function buscarPrecioRepuesto(args: {
     };
   }
 
-  const config = await obtenerConfig();
-  const filas = data ?? [];
+  const candidatas = data ?? [];
+  const textoDeFila = (f: any) =>
+    normalizarBusqueda(f.repuesto, f.marca, f.modelo, f.categoria);
 
-  const repuestos = filas.map((f: any) => ({
-    repuesto: texto(f.repuesto),
-    marca: texto(f.marca) || null,
-    modelo: texto(f.modelo) || null,
-    categoria: texto(f.categoria) || null,
-    precio_final: resolverPrecioFinal(f, config.margen_reparacion),
-  }));
+  let filas = candidatas.filter((f) => tokens.every((t) => textoDeFila(f).includes(t)));
+
+  // Si no hay coincidencia exacta con todos los terminos, probamos con la
+  // palabra mas larga del repuesto (suele ser la mas descriptiva).
+  if (!filas.length) {
+    const principal = (tokensTermino.length ? tokensTermino : tokens)
+      .slice()
+      .sort((a, b) => b.length - a.length)[0];
+    if (principal) filas = candidatas.filter((f) => textoDeFila(f).includes(principal));
+  }
+
+  const config = await obtenerConfig();
+  const repuestos = filas
+    .map((f: any) => ({
+      repuesto: texto(f.repuesto),
+      marca: texto(f.marca) || null,
+      modelo: texto(f.modelo) || null,
+      categoria: texto(f.categoria) || null,
+      precio_final: resolverPrecioFinal(f, config.margen_reparacion),
+    }))
+    .slice(0, 15);
 
   return {
     total: repuestos.length,

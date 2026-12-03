@@ -38,10 +38,14 @@ create table if not exists public.whatsapp_price_items (
   categoria text,
   precio_costo numeric not null default 0,
   precio_final numeric,
+  busqueda text,
   archivo_origen text,
   activo boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+-- Columna para busquedas sin acentos ni mayusculas (instalaciones previas).
+alter table public.whatsapp_price_items add column if not exists busqueda text;
 
 create index if not exists whatsapp_price_items_activo_idx
   on public.whatsapp_price_items (activo, repuesto);

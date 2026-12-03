@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { supabase } from '../../../../../app/supabase';
 import { obtenerConfig } from '../../../../../app/lib/whatsapp/config';
-import { calcularPrecioFinal } from '../../../../../app/lib/whatsapp/prices';
+import { calcularPrecioFinal, normalizarBusqueda } from '../../../../../app/lib/whatsapp/prices';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -152,6 +152,7 @@ export async function POST(req: Request) {
       categoria: categoria ? categoria.slice(0, 120) : null,
       precio_costo: precioCosto,
       precio_final: precioFinal,
+      busqueda: normalizarBusqueda(repuesto, marca, modelo, categoria),
       archivo_origen: nombre.slice(0, 200),
       activo: true,
     });
