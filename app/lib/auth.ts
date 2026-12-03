@@ -32,6 +32,7 @@ export const MODULOS: ModuloDef[] = [
   { id: 'caja', etiqueta: 'Caja y Cierres', icono: '💵' },
   { id: 'presupuestos', etiqueta: 'Presupuestos', icono: '📄' },
   { id: 'clientes', etiqueta: 'Cuenta Corriente', icono: '💳' },
+  { id: 'whatsapp', etiqueta: 'WhatsApp', icono: '💬' },
   { id: 'facturacion', etiqueta: 'Facturación ARCA', icono: '🚀' },
   { id: 'usuarios', etiqueta: 'Gestión de Usuarios', icono: '👥', soloAdmin: true },
 ];

@@ -44,6 +44,8 @@ import Caja from "../components/Caja";
 
 import GestionUsuarios from "../components/GestionUsuarios";
 
+import WhatsApp from "../components/WhatsApp";
+
 import {
 
   iniciarSesion,
@@ -125,7 +127,7 @@ cantidad: number;
 }
 
 
-type TabKey = "inicio" | "servicio" | "ordenes" | "stock" | "ventas" | "caja" | "clientes" | "presupuestos" | "facturacion" | "usuarios";
+type TabKey = "inicio" | "servicio" | "ordenes" | "stock" | "ventas" | "caja" | "clientes" | "presupuestos" | "facturacion" | "usuarios" | "whatsapp";
 
 
 // =======================
@@ -502,7 +504,7 @@ setLoading(false);
 
 const primerTab = (s: Sesion): TabKey => {
 
-const orden: TabKey[] = ["inicio", "ventas", "caja", "stock", "servicio", "ordenes", "presupuestos", "clientes", "facturacion", "usuarios"];
+const orden: TabKey[] = ["inicio", "ventas", "caja", "stock", "servicio", "ordenes", "presupuestos", "clientes", "whatsapp", "facturacion", "usuarios"];
 
 return orden.find((t) => tieneModulo(s, t)) ?? "inicio";
 
@@ -819,6 +821,8 @@ onCambiarSucursal={(id) => setSucursalActivaId(id)}
 {activeTab === "presupuestos" && <Presupuestos darkMode={darkMode} />}
 
 {activeTab === "facturacion" && <Facturacion darkMode={darkMode} />}
+
+{activeTab === "whatsapp" && <WhatsApp darkMode={darkMode} />}
 
 </section>
 

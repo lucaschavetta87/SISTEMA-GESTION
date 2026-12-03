@@ -140,6 +140,11 @@ export default function Navbar({
             <span style={{ width: '20px' }}>💳</span> Cuenta Corriente
           </button>
         )}
+        {ve('whatsapp') && (
+          <button onMouseEnter={() => setHoveredTab('whatsapp')} onMouseLeave={() => setHoveredTab(null)} onClick={() => setActiveTab('whatsapp')} style={navButtonStyle('whatsapp')}>
+            <span style={{ width: '20px' }}>💬</span> WhatsApp
+          </button>
+        )}
 
         <p style={{...sectionTitleStyle, marginTop: '24px'}}>Configuración</p>
         {ve('facturacion') && (
