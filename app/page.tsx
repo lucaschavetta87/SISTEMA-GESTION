@@ -46,6 +46,8 @@ import GestionUsuarios from "../components/GestionUsuarios";
 
 import WhatsApp from "../components/WhatsApp";
 
+import VideoLlamadas from "../components/VideoLlamadas";
+
 import {
 
   iniciarSesion,
@@ -831,6 +833,8 @@ onCambiarSucursal={(id) => setSucursalActivaId(id)}
 </div>
 
 </main>
+
+<VideoLlamadas sesion={sesion} />
 
 </div>
 
