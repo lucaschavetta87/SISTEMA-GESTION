@@ -256,7 +256,7 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
       )}
 
       {/* HEADER CON BOTÓN HISTORIAL */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="r-wrap r-gap" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2 style={{ color: theme.text, fontWeight: '800', margin: 0 }}>💰 Módulo de Ventas</h2>
         <button 
           onClick={() => setVerHistorial(!verHistorial)}
@@ -278,7 +278,7 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
                   </div>
                   <div style={{ fontSize: '0.75rem', color: theme.subtext }}>{v.fecha}</div>
                 </div>
-                <div style={{ display: 'flex', gap: '10px' }}>
+                <div className="r-wrap" style={{ display: 'flex', gap: '10px' }}>
                   <button onClick={() => imprimirTicketVenta(v)} style={{ padding: '8px', borderRadius: '8px', border: 'none', cursor: 'pointer', backgroundColor: darkMode ? '#334155' : '#e2e8f0', color: theme.text }}>🖨️</button>
                   {v.estado !== 'cancelada' && (
                     <button onClick={() => cancelarVenta(v)} style={{ padding: '8px', borderRadius: '8px', border: 'none', cursor: 'pointer', backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}>🚫 Cancelar</button>
@@ -289,11 +289,11 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 400px', gap: '20px' }}>
+        <div className="r-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 400px', gap: '20px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             {/* BUSCADOR */}
             <div style={cardStyle}>
-              <div style={{ display: 'flex', gap: '10px' }}>
+              <div className="r-wrap" style={{ display: 'flex', gap: '10px' }}>
                 <div style={{ flex: 2, position: 'relative' }}>
                   <input type="text" placeholder="Buscar producto o código..." value={busqueda} onChange={e => setBusqueda(e.target.value)} style={inputStyle} />
                   {mostrarSugerencias && sugerencias.length > 0 && (
@@ -313,7 +313,7 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
           </div>
 
           {/* CARRITO Y TOTALES (DERECHA) */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', position: 'sticky', top: '20px' }}>
+          <div className="r-static" style={{ display: 'flex', flexDirection: 'column', gap: '20px', position: 'sticky', top: '20px' }}>
             <div style={cardStyle}>
               <h3 style={{ marginBottom: '15px', color: theme.subtext, textTransform: 'uppercase', fontSize: '0.8rem', fontWeight: 'bold' }}>🛒 Carrito</h3>
               {carrito.length === 0 && <p style={{ color: theme.subtext, textAlign: 'center', padding: '20px' }}>Vacío.</p>}
@@ -329,7 +329,7 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
 
               {carrito.length > 0 && (
                 <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+                  <div className="r-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
                     <div>
                       <label style={{ fontSize: '0.7rem', color: theme.subtext, fontWeight: 'bold' }}>DESCUENTO $</label>
                       <input type="number" value={descuento} onChange={e => setDescuento(Number(e.target.value))} style={{...inputStyle, border: '1px solid #f87171'}} />

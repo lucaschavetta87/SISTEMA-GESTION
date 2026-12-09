@@ -185,6 +185,8 @@ const [darkMode, setDarkMode] = useState(false);
 
 const [activeTab, setActiveTab] = useState<TabKey>("inicio");
 
+const [menuAbierto, setMenuAbierto] = useState(false);
+
 const [ordenes, setOrdenes] = useState<Orden[]>([]);
 
 const [ventas, setVentas] = useState<Venta[]>([]);
@@ -197,6 +199,12 @@ const [loading, setLoading] = useState(false);
 const theme = buildTheme(darkMode);
 
 const hoy = new Date().toLocaleDateString("es-AR");
+
+useEffect(() => {
+
+setMenuAbierto(false);
+
+}, [activeTab]);
 
 
 // =======================
@@ -574,9 +582,9 @@ if (!sesion) {
 
 return (
 
-<div style={{ minHeight: "100vh", backgroundColor: "#6366F1", display: "flex", justifyContent: "center", alignItems: "center", fontFamily: "sans-serif" }}>
+<div style={{ minHeight: "100vh", backgroundColor: "#6366F1", display: "flex", justifyContent: "center", alignItems: "center", padding: "16px", boxSizing: "border-box", fontFamily: "sans-serif" }}>
 
-<form onSubmit={handleLogin} style={{ backgroundColor: "#FFFFFF", padding: "40px", borderRadius: "24px", width: "100%", maxWidth: "380px", textAlign: "center", boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)" }}>
+<form onSubmit={handleLogin} className="confix-login" style={{ backgroundColor: "#FFFFFF", padding: "40px", borderRadius: "24px", width: "100%", maxWidth: "380px", textAlign: "center", boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)" }}>
 
 <h1 style={{ fontWeight: 900, color: "#111827", marginBottom: "8px", fontSize: "1.8rem" }}>CON<span style={{ color: "#6366F1" }}>-FIX</span></h1>
 
@@ -615,7 +623,9 @@ return (
 
 <div style={{ display: "flex", minHeight: "100vh", backgroundColor: theme.bg, color: theme.text, fontFamily: "'Inter', sans-serif" }}>
 
-<aside style={{ width: "260px", backgroundColor: theme.sidebar, padding: "32px 18px", display: "flex", flexDirection: "column", gap: "24px", flexShrink: 0 }}>
+{menuAbierto && <div className="confix-backdrop" onClick={() => setMenuAbierto(false)} />}
+
+<aside className="confix-aside" style={{ width: "260px", backgroundColor: theme.sidebar, padding: "32px 18px", display: "flex", flexDirection: "column", gap: "24px", flexShrink: 0 }}>
 
 <h2 style={{ color: "#FFFFFF", fontWeight: 800, margin: "0 0 16px 14px", fontSize: "1.3rem" }}>{APP_TITLE}</h2>
 
@@ -639,12 +649,24 @@ sucursalActivaId={sucursalActivaId ?? undefined}
 
 onCambiarSucursal={(id) => setSucursalActivaId(id)}
 
+abierto={menuAbierto}
+
 />
 
 </aside>
 
 
-<main style={{ flexGrow: 1, padding: "40px 52px", overflowY: "auto" }}>
+<main className="confix-main" style={{ flexGrow: 1, padding: "40px 52px", overflowY: "auto" }}>
+
+<div className="confix-topbar">
+
+<button onClick={() => setMenuAbierto((v) => !v)} aria-label="Abrir menú" style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", borderRadius: "10px", width: "42px", height: "42px", fontSize: "1.2rem", cursor: "pointer", flexShrink: 0 }}>☰</button>
+
+<strong style={{ fontSize: "1rem", letterSpacing: "0.5px" }}>CON<span style={{ color: "#a5b4fc" }}>FIX</span></strong>
+
+<span style={{ marginLeft: "auto", fontSize: "0.7rem", color: "#c7d2fe", fontWeight: 700, textTransform: "uppercase" }}>{sesion?.nombre || ""}</span>
+
+</div>
 
 <div style={{ maxWidth: "1360px", margin: "0 auto" }}>
 
@@ -804,7 +826,7 @@ onCambiarSucursal={(id) => setSucursalActivaId(id)}
 
 {activeTab !== "inicio" && (
 
-<section style={{ backgroundColor: theme.card, borderRadius: "24px", padding: "28px", boxShadow: theme.shadow, minHeight: "70vh" }}>
+<section className="confix-section" style={{ backgroundColor: theme.card, borderRadius: "24px", padding: "28px", boxShadow: theme.shadow, minHeight: "70vh" }}>
 
 {activeTab === "servicio" && <Servicio onSave={guardarOrden} darkMode={darkMode} sucursales={sucursales} sucursalId={sucursalActivaId} />}
 

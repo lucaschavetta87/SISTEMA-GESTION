@@ -151,7 +151,7 @@ export default function Servicio({ onSave, darkMode = true, sucursales = [], suc
         </div>
 
         {/* DATOS DEL CLIENTE Y EQUIPO */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+        <div className="r-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
           <input type="text" name="nombre" placeholder="Nombre del Cliente" required value={formData.nombre} onChange={handleChange} style={inputStyle} />
           <input type="text" name="telefono" placeholder="WhatsApp / Teléfono" required value={formData.telefono} onChange={handleChange} style={inputStyle} />
           <input type="text" name="equipo" placeholder="Equipo (Ej: Samsung A54)" required onChange={handleChange} style={inputStyle} />
@@ -226,7 +226,7 @@ export default function Servicio({ onSave, darkMode = true, sucursales = [], suc
         </div>
 
         {/* COSTOS */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', padding: '20px', backgroundColor: darkMode ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderRadius: '15px', border: '1px solid #bfdbfe' }}>
+        <div className="r-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', padding: '20px', backgroundColor: darkMode ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderRadius: '15px', border: '1px solid #bfdbfe' }}>
           <div>
             <label style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#2563eb', marginBottom: '5px', display: 'block' }}>PRESUPUESTO TOTAL ($)</label>
             <input type="number" name="presupuestoTotal" placeholder="0" onChange={handleChange} style={{...inputStyle, border: '1px solid #3b82f6'}} />

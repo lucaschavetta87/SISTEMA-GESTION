@@ -97,3 +97,74 @@ input::placeholder {
     box-shadow: none !important;
   }
 }
+/* ==========================================================================
+   RESPONSIVE
+   Clases utilitarias que se activan en pantallas chicas. Como los estilos de
+   los componentes son inline, usamos !important dentro de la media query.
+   ========================================================================== */
+
+.confix-topbar { display: none; }
+.confix-backdrop { display: none; }
+
+@media (max-width: 768px) {
+  html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+
+  /* Evita el zoom automático de iOS al enfocar un input. */
+  input, select, textarea { font-size: 16px !important; }
+
+  /* Layout principal */
+  .confix-main { padding: 14px 10px !important; }
+  .confix-section { padding: 14px !important; border-radius: 16px !important; }
+  .confix-aside { display: none !important; }
+  .confix-nav { transform: translateX(-100%); box-shadow: 0 0 60px rgba(0,0,0,0.5); }
+  .confix-nav.abierta { transform: translateX(0); }
+  .confix-backdrop { display: block; position: fixed; inset: 0; background: rgba(2,6,23,0.6); z-index: 999; }
+  .confix-topbar {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    margin-bottom: 14px;
+    align-items: center;
+    gap: 10px;
+    background: #1e1b4b;
+    color: #fff;
+    border-radius: 14px;
+    padding: 10px 12px;
+  }
+  .confix-login { padding: 24px !important; }
+
+  /* Helpers de layout */
+  .r-stack { grid-template-columns: 1fr !important; }
+  .r-stack-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .r-col { flex-direction: column !important; }
+  .r-wrap { flex-wrap: wrap !important; }
+  .r-full { width: 100% !important; max-width: 100% !important; }
+  .r-hide-mobile { display: none !important; }
+  .r-pad { padding: 14px !important; }
+  .r-pad-sm { padding: 10px !important; }
+  .r-gap { gap: 12px !important; }
+  .r-center { justify-content: center !important; align-items: center !important; }
+  .r-static { position: static !important; }
+  .r-text-sm { font-size: 0.85rem !important; }
+  .r-table { display: block; overflow-x: auto !important; -webkit-overflow-scrolling: touch; width: 100%; }
+
+  /* Targets táctiles cómodos */
+  button { touch-action: manipulation; }
+}
+
+@media (max-width: 420px) {
+  .r-stack-2 { grid-template-columns: 1fr !important; }
+  .confix-main { padding: 10px 6px !important; }
+  .confix-section { padding: 10px !important; }
+}
+
+/* WhatsApp: en móvil se ve la lista o la conversación, no ambas. */
+.confix-wa-volver { display: none !important; }
+
+@media (max-width: 768px) {
+  .confix-wa-layout { flex-direction: column !important; min-height: 0 !important; }
+  .confix-wa-lista, .confix-wa-chat { flex: 1 1 auto !important; }
+  .confix-wa-lista.oculto-movil, .confix-wa-chat.oculto-movil { display: none !important; }
+  .confix-wa-volver { display: inline-flex !important; }
+}

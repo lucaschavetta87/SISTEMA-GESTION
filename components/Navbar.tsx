@@ -15,6 +15,7 @@ interface NavbarProps {
   sucursales?: { id: number; nombre: string; direccion?: string }[];
   sucursalActivaId?: number;
   onCambiarSucursal?: (id: number) => void;
+  abierto?: boolean;
 }
 
 export default function Navbar({
@@ -27,6 +28,7 @@ export default function Navbar({
   sucursales = [],
   sucursalActivaId,
   onCambiarSucursal,
+  abierto = false,
 }: NavbarProps) {
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
   const ve = (modulo: string) => tieneModulo(sesion, modulo);
@@ -68,7 +70,7 @@ export default function Navbar({
   };
 
   return (
-    <nav style={dynamicSidebarStyle}>
+    <nav className={`confix-nav${abierto ? ' abierta' : ''}`} style={dynamicSidebarStyle}>
       {/* HEADER */}
       <div 
         onClick={() => setActiveTab('inicio')}

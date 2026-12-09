@@ -492,9 +492,9 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
 
       {/* ==================== CHATS ==================== */}
       {tab === 'chats' && (
-        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', minHeight: '560px' }}>
+        <div className="confix-wa-layout" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', minHeight: '560px' }}>
           {/* Lista */}
-          <div style={{ ...card, flex: '0 0 320px', maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+          <div className={`confix-wa-lista${seleccionado ? ' oculto-movil' : ''}`} style={{ ...card, flex: '0 0 320px', maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
                 placeholder="Buscar por nombre, número o texto..."
@@ -564,7 +564,7 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
           </div>
 
           {/* Conversación */}
-          <div style={{ ...card, flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div className={`confix-wa-chat${!seleccionado ? ' oculto-movil' : ''}`} style={{ ...card, flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {!seleccionado ? (
               <div style={{ margin: 'auto', textAlign: 'center', color: theme.subtext, fontSize: '0.9rem' }}>
                 Seleccioná una conversación de la lista.
@@ -572,6 +572,7 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
             ) : (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', borderBottom: `1px solid ${theme.border}`, paddingBottom: '10px' }}>
+                  <button className="confix-wa-volver" onClick={() => setSeleccionado(null)} title="Volver a la lista" style={{ ...boton('secundario'), padding: '8px 10px' }}>←</button>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: '0.95rem', color: theme.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {seleccionado.nombre || fmtTelefono(seleccionado.telefono)}

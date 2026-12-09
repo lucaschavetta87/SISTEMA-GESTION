@@ -239,15 +239,15 @@ export default function Presupuestos({ darkMode = true }: { darkMode?: boolean }
 
       {!mostrarHistorial ? (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <div className="r-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <input style={inputStyle} placeholder="Nombre del Cliente" value={form.nombre} onChange={e => setForm({...form, nombre: e.target.value})} />
             <input style={inputStyle} placeholder="WhatsApp" value={form.telefono} onChange={e => setForm({...form, telefono: e.target.value})} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <div className="r-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <input style={inputStyle} placeholder="DNI / CUIT del Cliente" value={form.dni} onChange={e => setForm({...form, dni: e.target.value})} />
             <input style={inputStyle} placeholder="IMEI / Número de Serie" value={form.imei} onChange={e => setForm({...form, imei: e.target.value})} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+          <div className="r-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
             <input style={inputStyle} placeholder="Producto" value={form.producto} onChange={e => setForm({...form, producto: e.target.value})} />
             <input style={inputStyle} placeholder="Marca" value={form.marca} onChange={e => setForm({...form, marca: e.target.value})} />
             <input style={inputStyle} placeholder="Modelo" value={form.detalles} onChange={e => setForm({...form, detalles: e.target.value})} />
@@ -272,7 +272,7 @@ export default function Presupuestos({ darkMode = true }: { darkMode?: boolean }
           <div style={{ backgroundColor: theme.innerBox, padding: '20px', borderRadius: '15px', textAlign: 'center', fontSize: '24px', fontWeight: '900', color: '#10b981', border: `1px solid ${theme.border}` }}>
             TOTAL: ${calcularTotal().toLocaleString('es-AR')}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginTop: '20px' }}>
+          <div className="r-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginTop: '20px' }}>
             <button onClick={() => guardarPresupuesto('TICKET')} style={{ padding: '18px', backgroundColor: '#3b82f6', color: 'white', border: 'none', borderRadius: '15px', fontWeight: 'bold', cursor: 'pointer' }}>🖨️ TICKET (80mm)</button>
             <button onClick={() => guardarPresupuesto('A4')} style={{ padding: '18px', backgroundColor: '#8e44ad', color: 'white', border: 'none', borderRadius: '15px', fontWeight: 'bold', cursor: 'pointer' }}>📄 PDF (A4)</button>
           </div>

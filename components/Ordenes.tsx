@@ -233,7 +233,7 @@ export default function Ordenes({ ordenes, setOrdenes, stock, setStock, darkMode
       ) : (
         <div style={{ width: '100%', maxWidth: '1100px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {ordenes.map((orden) => (
-            <div key={orden.id} style={{ backgroundColor: theme.cardBg, borderRadius: '20px', padding: '24px', boxShadow: darkMode ? '0 4px 15px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.05)', border: `1px solid ${theme.border}`, display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 1fr', gap: '20px', alignItems: 'center', position: 'relative', transition: 'all 0.3s ease' }}>
+            <div key={orden.id} className="r-stack" style={{ backgroundColor: theme.cardBg, borderRadius: '20px', padding: '24px', boxShadow: darkMode ? '0 4px 15px rgba(0,0,0,0.3)' : '0 4px 12px rgba(0,0,0,0.05)', border: `1px solid ${theme.border}`, display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 1fr', gap: '20px', alignItems: 'center', position: 'relative', transition: 'all 0.3s ease' }}>
               
               <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>

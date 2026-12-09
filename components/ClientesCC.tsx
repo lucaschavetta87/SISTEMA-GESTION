@@ -135,7 +135,7 @@ export default function ClientesCC({ darkMode = true }: { darkMode?: boolean }) 
   const clientesFiltrados = clientes.filter(c => c.nombre.toLowerCase().includes(filtro.toLowerCase()));
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: '25px', padding: '10px' }}>
+    <div className="r-stack" style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: '25px', padding: '10px' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div style={cardStyle}>
           <h2 style={{ color: theme.text, marginBottom: '20px', fontSize: '1.4rem' }}>👤 Registrar Cliente</h2>
@@ -161,9 +161,9 @@ export default function ClientesCC({ darkMode = true }: { darkMode?: boolean }) 
       <div style={cardStyle}>
         {!clienteExpandido ? (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px' }}>
+            <div className="r-wrap r-gap" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px' }}>
               <h2 style={{ color: theme.text, margin: 0 }}>💳 Cuentas Corrientes</h2>
-              <input placeholder="🔍 Buscar cliente..." value={filtro} onChange={e => setFiltro(e.target.value)} style={{ ...inputStyle, width: '300px', marginBottom: 0 }} />
+              <input placeholder="🔍 Buscar cliente..." value={filtro} onChange={e => setFiltro(e.target.value)} style={{ ...inputStyle, width: '300px', maxWidth: '100%', marginBottom: 0 }} />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {clientesFiltrados.map(cliente => (

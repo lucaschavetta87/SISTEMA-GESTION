@@ -163,7 +163,7 @@ export default function Facturacion({ darkMode = true }: { darkMode?: boolean })
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '25px', maxWidth: '1100px', margin: '0 auto', padding: '10px' }}>
+    <div className="r-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '25px', maxWidth: '1100px', margin: '0 auto', padding: '10px' }}>
       <div style={{ padding: '25px', borderRadius: '24px', backgroundColor: theme.card, border: `1px solid ${theme.border}`, display: 'flex', flexDirection: 'column' }}>
         <h2 style={{ margin: '0 0 20px 0', color: theme.text, fontSize: '1.3rem', fontWeight: '800' }}>📋 Facturación Fiscal</h2>
         
@@ -183,7 +183,7 @@ export default function Facturacion({ darkMode = true }: { darkMode?: boolean })
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+        <div className="r-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
            <div style={{ padding: '15px', borderRadius: '24px', backgroundColor: theme.innerBox, border: `1px solid ${theme.border}`, textAlign: 'center' }}>
               <div style={{ color: theme.subtext, fontSize: '0.7rem', fontWeight: 'bold' }}>FACTURADO HOY</div>
               <div style={{ fontSize: '1.4rem', fontWeight: '900', color: theme.text }}>${historial.reduce((acc, f) => acc + (f.total || 0), 0).toLocaleString()}</div>

@@ -297,6 +297,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
         boxShadow: darkMode ? '0 4px 6px rgba(0,0,0,0.1)' : '0 2px 4px rgba(0,0,0,0.05)',
         transition: 'all 0.3s ease'
       }}>
+        <div className="r-table">
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ borderBottom: `1px solid ${theme.border}`, textAlign: 'left', fontSize: '0.75rem', color: theme.subtext }}>
@@ -354,10 +355,11 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {/* PAGINADOR */}
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
+      <div className="r-wrap r-center" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
         <button
           type="button"
           onClick={() => setPagina(p => Math.max(1, p - 1))}
