@@ -62,10 +62,12 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
 
   useEffect(() => {
     if (busqueda.length > 0) {
-      const filtrados = stock.filter(item => 
-        item.nombre.toLowerCase().includes(busqueda.toLowerCase()) || 
-        item.codigo.toLowerCase().includes(busqueda.toLowerCase())
-      ).map(item => ({
+      const q = busqueda.toLowerCase();
+      const filtrados = stock.filter((item) => {
+        const nombre = String(item.nombre ?? '').toLowerCase();
+        const codigo = String(item.codigo ?? '').toLowerCase();
+        return nombre.includes(q) || codigo.includes(q);
+      }).map((item) => ({
         ...item,
         // Defensa por si en GestionStock viene como precio_venta o precio_unitario
         precio: item.precio ?? item.precio_venta ?? item.precio_unitario ?? 0
@@ -85,7 +87,7 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
       precio: producto.precio ?? producto.precio_venta ?? producto.precio_unitario ?? 0
     };
     setProductoSeleccionado(productoNormalizado);
-    setBusqueda(productoNormalizado.nombre);
+    setBusqueda(String(productoNormalizado.nombre ?? ''));
     setMostrarSugerencias(false);
   };
 
@@ -145,7 +147,7 @@ export default function Ventas({ stock, setStock, ventas, setVentas, darkMode = 
             <tbody>
               ${datos.items.map((i: any) => `
                 <tr>
-                  <td>${i.unidades}x ${i.nombre.slice(0,18)}</td>
+                  <td>${i.unidades}x ${String(i.nombre ?? '').slice(0,18)}</td>
                   <td style="text-align: right;">$${(i.unidades * i.precio).toLocaleString()}</td>
                 </tr>
               `).join('')}
