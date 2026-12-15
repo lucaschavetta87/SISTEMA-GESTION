@@ -651,22 +651,14 @@ onCambiarSucursal={(id) => setSucursalActivaId(id)}
 
 abierto={menuAbierto}
 
+onToggleMenu={() => setMenuAbierto((v) => !v)}
+
 />
 
 </aside>
 
 
 <main className="confix-main" style={{ flexGrow: 1, padding: "40px 52px", overflowY: "auto" }}>
-
-<div className="confix-topbar">
-
-<button onClick={() => setMenuAbierto((v) => !v)} aria-label="Abrir menú" style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", borderRadius: "10px", width: "42px", height: "42px", fontSize: "1.2rem", cursor: "pointer", flexShrink: 0 }}>☰</button>
-
-<strong style={{ fontSize: "1rem", letterSpacing: "0.5px" }}>CON<span style={{ color: "#a5b4fc" }}>FIX</span></strong>
-
-<span style={{ marginLeft: "auto", fontSize: "0.7rem", color: "#c7d2fe", fontWeight: 700, textTransform: "uppercase" }}>{sesion?.nombre || ""}</span>
-
-</div>
 
 <div style={{ maxWidth: "1360px", margin: "0 auto" }}>
 

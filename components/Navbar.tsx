@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import logoControlCel from '../assets/logo.png';
-import { tieneModulo, type Sesion } from '../app/lib/auth';
+import { tieneModulo, MODULOS, type Sesion } from '../app/lib/auth';
 
 interface NavbarProps {
   activeTab: string;
@@ -16,6 +16,7 @@ interface NavbarProps {
   sucursalActivaId?: number;
   onCambiarSucursal?: (id: number) => void;
   abierto?: boolean;
+  onToggleMenu?: () => void;
 }
 
 export default function Navbar({
@@ -29,9 +30,26 @@ export default function Navbar({
   sucursalActivaId,
   onCambiarSucursal,
   abierto = false,
+  onToggleMenu,
 }: NavbarProps) {
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
   const ve = (modulo: string) => tieneModulo(sesion, modulo);
+
+  // Orden y etiquetas cortas para la barra inferior de móvil.
+  const ORDEN_BARRA = ['inicio', 'ventas', 'ordenes', 'stock', 'whatsapp', 'caja', 'presupuestos', 'clientes', 'servicio', 'facturacion', 'usuarios'];
+  const ETIQUETA_CORTA: Record<string, string> = {
+    inicio: 'Inicio',
+    ventas: 'Ventas',
+    ordenes: 'Órdenes',
+    stock: 'Stock',
+    whatsapp: 'WhatsApp',
+    caja: 'Caja',
+    presupuestos: 'Presup.',
+    clientes: 'Cta. Cte.',
+    servicio: 'Ingreso',
+    facturacion: 'ARCA',
+    usuarios: 'Usuarios',
+  };
 
   const navButtonStyle = (tabName: string): React.CSSProperties => {
     const isActive = activeTab === tabName;
@@ -70,6 +88,7 @@ export default function Navbar({
   };
 
   return (
+    <>
     <nav className={`confix-nav${abierto ? ' abierta' : ''}`} style={dynamicSidebarStyle}>
       {/* HEADER */}
       <div 
@@ -263,6 +282,28 @@ export default function Navbar({
         </div>
       </div>
     </nav>
+
+    {/* Barra de navegación inferior (solo se muestra en móvil) */}
+    <nav className={`confix-bottomnav${abierto ? ' oculta' : ''}`}>
+      {ORDEN_BARRA.filter((id) => ve(id)).slice(0, 4).map((id) => {
+        const modulo = MODULOS.find((m) => m.id === id);
+        return (
+          <button
+            key={id}
+            className={activeTab === id ? 'activo' : ''}
+            onClick={() => setActiveTab(id)}
+          >
+            <span className="icono">{modulo?.icono || '•'}</span>
+            {ETIQUETA_CORTA[id] || modulo?.etiqueta || id}
+          </button>
+        );
+      })}
+      <button className={abierto ? 'activo' : ''} onClick={() => onToggleMenu?.()}>
+        <span className="icono">☰</span>
+        Menú
+      </button>
+    </nav>
+    </>
   );
 }
 

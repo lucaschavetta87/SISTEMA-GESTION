@@ -661,6 +661,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
         <button
           onClick={() => setPanelAbierto((v) => !v)}
           title={esAdmin ? 'Videollamadas' : 'Estado de videollamadas'}
+          className="confix-video-btn"
           style={{
             position: 'fixed',
             right: 20,
@@ -684,6 +685,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
       {/* Panel de usuarios en línea */}
       {panelAbierto && !enLlamada && !entrante && (
         <div
+          className="confix-video-panel"
           style={{
             position: 'fixed',
             right: 20,
@@ -749,6 +751,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
       {/* Llamada entrante */}
       {entrante && (
         <div
+          className="confix-video-window"
           style={{
             position: 'fixed',
             right: 20,
@@ -789,6 +792,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
       {/* Ventana de llamada */}
       {llamada && (
         <div
+          className="confix-video-window"
           style={{
             position: 'fixed',
             right: 20,

@@ -1,0 +1,107 @@
+/* ==========================================================================
+   CONFIX – Estilos responsive
+   Este archivo es el único que aplica reglas de pantalla chica: los
+   componentes usan estilos inline, así que acá se sobreescriben con
+   !important dentro de la media query.
+   ========================================================================== */
+
+.confix-bottomnav { display: none; }
+.confix-wa-volver { display: none !important; }
+
+@media (max-width: 768px) {
+  html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+
+  /* Evita el zoom automático de iOS al enfocar un input. */
+  input, select, textarea { font-size: 16px !important; }
+
+  /* Layout principal: deja espacio para la barra inferior. */
+  .confix-main { padding: 14px 10px 92px !important; }
+  .confix-section { padding: 14px !important; border-radius: 16px !important; }
+  .confix-aside { width: 0 !important; padding: 0 !important; gap: 0 !important; overflow: visible !important; }
+
+  /* El sidebar de escritorio pasa a ser un panel deslizable. */
+  .confix-nav { transform: translateX(-100%); box-shadow: 0 0 60px rgba(0,0,0,0.5); }
+  .confix-nav.abierta { transform: translateX(0); }
+
+  .confix-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(2,6,23,0.6);
+    z-index: 999;
+  }
+
+  /* ------------------------------------------------------------------
+     Barra de navegación inferior (solo móvil)
+     ------------------------------------------------------------------ */
+  .confix-bottomnav {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
+    background: linear-gradient(180deg, #4f46e5 0%, #6366f1 100%);
+    border-top: 1px solid rgba(255,255,255,0.18);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    gap: 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .confix-bottomnav button {
+    flex: 1 0 58px;
+    min-width: 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    background: transparent;
+    border: none;
+    color: #c7d2fe;
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 6px 4px;
+    border-radius: 10px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .confix-bottomnav button.activo { background: rgba(255,255,255,0.16); color: #fff; }
+  .confix-bottomnav .icono { font-size: 1.15rem; line-height: 1; }
+  .confix-bottomnav.oculta { display: none; }
+
+  /* Elementos flotantes por encima de la barra inferior. */
+  .confix-video-btn { bottom: 86px !important; }
+  .confix-video-panel { bottom: 150px !important; }
+  .confix-video-window { bottom: 86px !important; max-height: calc(100vh - 170px); overflow-y: auto; }
+
+  /* ------------------------------------------------------------------
+     Helpers de layout
+     ------------------------------------------------------------------ */
+  .r-stack { grid-template-columns: 1fr !important; }
+  .r-stack-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .r-col { flex-direction: column !important; }
+  .r-wrap { flex-wrap: wrap !important; }
+  .r-full { width: 100% !important; max-width: 100% !important; }
+  .r-hide-mobile { display: none !important; }
+  .r-pad { padding: 14px !important; }
+  .r-pad-sm { padding: 10px !important; }
+  .r-gap { gap: 12px !important; }
+  .r-center { justify-content: center !important; align-items: center !important; }
+  .r-static { position: static !important; }
+  .r-text-sm { font-size: 0.85rem !important; }
+  .r-table { display: block; overflow-x: auto !important; -webkit-overflow-scrolling: touch; width: 100%; }
+
+  /* WhatsApp: en móvil se ve la lista o la conversación, no ambas. */
+  .confix-wa-layout { flex-direction: column !important; min-height: 0 !important; }
+  .confix-wa-lista, .confix-wa-chat { flex: 1 1 auto !important; }
+  .confix-wa-lista.oculto-movil, .confix-wa-chat.oculto-movil { display: none !important; }
+  .confix-wa-volver { display: inline-flex !important; }
+
+  button { touch-action: manipulation; }
+}
+
+@media (max-width: 420px) {
+  .r-stack-2 { grid-template-columns: 1fr !important; }
+  .confix-main { padding: 10px 6px 92px !important; }
+  .confix-section { padding: 10px !important; }
+}
