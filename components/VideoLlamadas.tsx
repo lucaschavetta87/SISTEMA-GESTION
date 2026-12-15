@@ -59,6 +59,8 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
   const [camOn, setCamOn] = useState(true);
   const [segundos, setSegundos] = useState(0);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [mediosEstado, setMediosEstado] = useState<'inactivo' | 'pendiente' | 'activo' | 'error'>('inactivo');
+  const [mediosError, setMediosError] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const pcsRef = useRef<Map<number, RTCPeerConnection>>(new Map());
@@ -71,6 +73,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
   const ringTimerRef = useRef<any>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const avisoTimerRef = useRef<any>(null);
+  const unidoRef = useRef(false);
 
   llamadaRef.current = llamada;
 
@@ -179,6 +182,9 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     setSegundos(0);
     setMicOn(true);
     setCamOn(true);
+    setMediosEstado('inactivo');
+    setMediosError(null);
+    unidoRef.current = false;
   };
 
   // ------------------------------------------------------------- medios
@@ -360,7 +366,43 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     iniciarTimbrado();
   };
 
-  const ingresarComoEmpleado = async (msg: any) => {
+  const activarMediosYUnirse = async (callId: string) => {
+    if (unidoRef.current) return;
+    setMediosEstado('pendiente');
+    setMediosError(null);
+
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+    } catch {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e: any) {
+        const nombre = e?.name || '';
+        const mensaje =
+          nombre === 'NotAllowedError' || nombre === 'SecurityError'
+            ? 'El navegador bloqueó la cámara y el micrófono. Habilitalos en los permisos del sitio y volvé a intentar.'
+            : nombre === 'NotFoundError' || nombre === 'OverconstrainedError'
+              ? 'No se encontró cámara ni micrófono en este dispositivo.'
+              : `No se pudo abrir la cámara/micrófono${e?.message ? ': ' + e.message : '.'}`;
+        setMediosEstado('error');
+        setMediosError(mensaje);
+        mostrarAviso(mensaje);
+        return;
+      }
+    }
+
+    if (!stream) return;
+    localStreamRef.current = stream;
+    setMediosEstado('activo');
+    unidoRef.current = true;
+    enviar({ type: 'join', callId });
+  };
+
+  const ingresarComoEmpleado = (msg: any) => {
     if (llamadaRef.current) {
       enviar({ type: 'hangup', callId: msg.callId, motivo: 'ocupado' });
       return;
@@ -369,16 +411,8 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     setLlamada(call);
     llamadaRef.current = call;
     setPanelAbierto(false);
-
-    const stream = await obtenerMedios();
-    if (!stream) {
-      enviar({ type: 'hangup', callId: msg.callId, motivo: 'sin_dispositivos' });
-      mostrarAviso('No hay cámara ni micrófono disponibles.');
-      limpiarLlamada();
-      return;
-    }
-    localStreamRef.current = stream;
-    enviar({ type: 'join', callId: msg.callId });
+    unidoRef.current = false;
+    activarMediosYUnirse(msg.callId);
   };
 
   const colgar = () => {
@@ -775,7 +809,15 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
               {remotos.length > 0 ? ` · ${remotos.map((r) => r.nombre).join(', ')}` : ''}
             </div>
             <div style={{ fontSize: '0.8rem', color: COLOR.suave, fontVariantNumeric: 'tabular-nums', flex: '0 0 auto' }}>
-              {llamada.fase === 'en_curso' ? mmss : llamada.fase === 'esperando' ? 'Esperando…' : 'Conectando…'}
+              {llamada.fase === 'en_curso'
+                ? mmss
+                : llamada.rol === 'empleado' && mediosEstado !== 'activo'
+                  ? mediosEstado === 'error'
+                    ? 'Sin permisos'
+                    : 'Pidiendo permiso…'
+                  : llamada.fase === 'esperando'
+                    ? 'Esperando…'
+                    : 'Conectando…'}
             </div>
           </div>
 
@@ -792,6 +834,8 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
                   style={{
                     aspectRatio: '4 / 3',
                     display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: '#94a3b8',
@@ -800,7 +844,25 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
                     padding: 20,
                   }}
                 >
-                  {llamada.fase === 'esperando' ? 'Esperando que se conecten…' : 'Conectando…'}
+                  {llamada.rol === 'empleado' && mediosEstado !== 'activo' ? (
+                    <>
+                      <div>
+                        {mediosEstado === 'error'
+                          ? mediosError
+                          : 'Para conectarte, permití el acceso a la cámara y el micrófono.'}
+                      </div>
+                      <button
+                        onClick={() => activarMediosYUnirse(llamada.callId)}
+                        style={{ ...botonBase, backgroundColor: COLOR.acento, color: '#fff' }}
+                      >
+                        🎥 Activar cámara y micrófono
+                      </button>
+                    </>
+                  ) : llamada.fase === 'esperando' ? (
+                    'Esperando que se conecten…'
+                  ) : (
+                    'Conectando…'
+                  )}
                 </div>
               )}
               {remotos.map((r) => (
