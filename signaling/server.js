@@ -2,11 +2,13 @@
 
 // ============================================================================
 //  CONFIX – Señalización de videollamadas (WebSocket)
-//  - Mantiene la presencia de usuarios logueados.
-//  - Avisa llamadas entrantes y retransmite SDP/ICE entre los dos pares.
+//  - Presencia de usuarios logueados.
+//  - Salas de hasta 3 personas (administrador + 2 invitados).
+//  - Los empleados se conectan automáticamente cuando el admin los invita.
+//  - El admin puede finalizar la llamada para todos y silenciar participantes.
 //  - NO pasa audio ni video: eso va por WebRTC (directo o vía Cloudflare TURN).
 //
-//  Uso local:  SIGNALING_SECRET=... npm run signal
+//  Uso local:  npm run signal
 //  Variables:  SIGNALING_SECRET (obligatoria), SIGNALING_PORT (default 4001)
 // ============================================================================
 
@@ -16,7 +18,7 @@ const { WebSocketServer } = require('ws');
 
 const PORT = Number(process.env.SIGNALING_PORT || process.env.PORT || 4001);
 const SECRET = process.env.SIGNALING_SECRET || '';
-const LLAMADA_TIMEOUT_MS = 60 * 1000;
+const MAX_INVITADOS = 2; // admin + 2 = 3 participantes
 
 if (!SECRET) {
   console.error('[señalización] Falta SIGNALING_SECRET. No se inicia.');
@@ -25,8 +27,8 @@ if (!SECRET) {
 
 /** @type {Map<number, { ws: import('ws').WebSocket, user: any }>} */
 const usuarios = new Map();
-/** @type {Map<string, { callId: string, callerId: number, calleeId: number, estado: 'ringing'|'accepted', creado: number }>} */
-const llamadas = new Map();
+/** @type {Map<string, { callId: string, adminId: number, conectados: Map<number, any>, participantes: Map<number, any>, creado: number }>} */
+const salas = new Map();
 
 function verificarToken(token) {
   if (typeof token !== 'string' || !token.includes('.')) return null;
@@ -72,28 +74,43 @@ function difundirPresencia() {
   }
 }
 
-function llamadaActivaDe(userId) {
-  for (const llamada of llamadas.values()) {
-    if (llamada.callerId === userId || llamada.calleeId === userId) return llamada;
+function salaDe(userId) {
+  for (const sala of salas.values()) {
+    if (sala.participantes.has(userId) || sala.conectados.has(userId)) return sala;
   }
   return null;
 }
 
-function terminarLlamada(callId, msgParaOtro, motivo) {
-  const llamada = llamadas.get(callId);
-  if (!llamada) return;
-  llamadas.delete(callId);
-  if (msgParaOtro) {
-    const otro =
-      msgParaOtro.para === 'caller' ? llamada.callerId : llamada.calleeId;
-    enviar(otro, { type: msgParaOtro.type, callId, motivo });
+function publico(user) {
+  return { id: user.id, usuario: user.usuario, nombre: user.nombre, rol: user.rol };
+}
+
+function conectadosDe(sala, excluirId = null) {
+  return [...sala.conectados.values()]
+    .filter((u) => u.id !== excluirId)
+    .map(publico);
+}
+
+function cerrarSala(sala, motivo, excluirId = null) {
+  for (const id of sala.conectados.keys()) {
+    if (id !== excluirId) enviar(id, { type: 'hangup', callId: sala.callId, motivo });
   }
+  salas.delete(sala.callId);
+}
+
+function quitarDeSala(sala, userId) {
+  sala.conectados.delete(userId);
+  sala.participantes.delete(userId);
+  for (const id of sala.conectados.keys()) {
+    enviar(id, { type: 'peer-left', callId: sala.callId, userId });
+  }
+  if (sala.conectados.size === 0) salas.delete(sala.callId);
 }
 
 const server = http.createServer((req, res) => {
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, online: usuarios.size, llamadas: llamadas.size }));
+    res.end(JSON.stringify({ ok: true, online: usuarios.size, salas: salas.size }));
     return;
   }
   res.writeHead(404);
@@ -103,8 +120,8 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server });
 
 wss.on('connection', (ws) => {
-  let yo = null; // { id, usuario, nombre, rol }
-  let timerAuth = setTimeout(() => ws.close(4001, 'sin autenticación'), 10000);
+  let yo = null;
+  const timerAuth = setTimeout(() => ws.close(4001, 'sin autenticación'), 10000);
 
   ws.on('message', (raw) => {
     let msg;
@@ -140,72 +157,106 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // ---------- iniciar llamada (solo admin) ----------
+    // ---------- iniciar llamada (solo admin, hasta 2 invitados) ----------
     if (msg.type === 'call') {
       if (yo.rol !== 'admin') {
         ws.send(JSON.stringify({ type: 'error', error: 'solo_admin_inicia' }));
         return;
       }
-      const to = Number(msg.to);
       const callId = String(msg.callId || '');
-      if (!to || !callId || to === yo.id) {
+      const ids = Array.isArray(msg.to)
+        ? [...new Set(msg.to.map(Number))].filter((n) => n && n !== yo.id).slice(0, MAX_INVITADOS)
+        : [];
+      if (!callId || !ids.length) {
         ws.send(JSON.stringify({ type: 'error', error: 'datos_invalidos', callId }));
         return;
       }
-      if (!usuarios.has(to)) {
-        ws.send(JSON.stringify({ type: 'error', error: 'usuario_offline', callId }));
-        return;
-      }
-      if (llamadaActivaDe(yo.id) || llamadaActivaDe(to)) {
+      if (salaDe(yo.id)) {
         ws.send(JSON.stringify({ type: 'busy', callId }));
         return;
       }
-      llamadas.set(callId, { callId, callerId: yo.id, calleeId: to, estado: 'ringing', creado: Date.now() });
-      enviar(to, {
-        type: 'incoming',
+      const sala = {
         callId,
-        from: { id: yo.id, usuario: yo.usuario, nombre: yo.nombre, rol: yo.rol },
-      });
-      ws.send(JSON.stringify({ type: 'ringing', callId }));
+        adminId: yo.id,
+        conectados: new Map([[yo.id, yo]]),
+        participantes: new Map([[yo.id, yo]]),
+        creado: Date.now(),
+      };
+      salas.set(callId, sala);
+
+      const offline = [];
+      const ocupados = [];
+      for (const id of ids) {
+        if (!usuarios.has(id)) { offline.push(id); continue; }
+        if (salaDe(id)) { ocupados.push(id); continue; }
+        const user = usuarios.get(id).user;
+        sala.participantes.set(id, user);
+        enviar(id, {
+          type: 'incoming',
+          callId,
+          from: publico(yo),
+          participantes: conectadosDe(sala),
+        });
+      }
+
+      ws.send(JSON.stringify({
+        type: 'call-status',
+        callId,
+        invitados: [...sala.participantes.keys()].filter((id) => id !== yo.id),
+        offline,
+        ocupados,
+      }));
       return;
     }
 
-    // ---------- aceptar / rechazar ----------
-    if (msg.type === 'accept' || msg.type === 'reject') {
-      const llamada = llamadas.get(String(msg.callId));
-      if (!llamada || llamada.calleeId !== yo.id) return;
-      if (msg.type === 'accept') {
-        llamada.estado = 'accepted';
-        enviar(llamada.callerId, { type: 'accepted', callId: llamada.callId });
-      } else {
-        llamadas.delete(llamada.callId);
-        enviar(llamada.callerId, { type: 'rejected', callId: llamada.callId });
+    // ---------- unirse a la sala ----------
+    if (msg.type === 'join') {
+      const sala = salas.get(String(msg.callId || ''));
+      if (!sala || !sala.participantes.has(yo.id)) {
+        ws.send(JSON.stringify({ type: 'error', error: 'sala_invalida', callId: msg.callId }));
+        return;
+      }
+      if (sala.conectados.has(yo.id)) return;
+      sala.conectados.set(yo.id, yo);
+      ws.send(JSON.stringify({
+        type: 'room-state',
+        callId: sala.callId,
+        participantes: conectadosDe(sala, yo.id),
+      }));
+      for (const id of sala.conectados.keys()) {
+        if (id !== yo.id) {
+          enviar(id, { type: 'peer-joined', callId: sala.callId, user: publico(yo) });
+        }
       }
       return;
     }
 
-    // ---------- WebRTC: offer / answer / ice ----------
-    if (msg.type === 'offer' || msg.type === 'answer' || msg.type === 'ice') {
-      const llamada = llamadas.get(String(msg.callId));
-      if (!llamada) return;
-      const otro =
-        llamada.callerId === yo.id ? llamada.calleeId : llamada.calleeId === yo.id ? llamada.callerId : null;
-      if (!otro) return;
-      const salida = { type: msg.type, callId: llamada.callId, from: yo.id };
+    // ---------- relay WebRTC / controles ----------
+    if (msg.type === 'offer' || msg.type === 'answer' || msg.type === 'ice' || msg.type === 'control') {
+      const sala = salas.get(String(msg.callId || ''));
+      if (!sala || !sala.conectados.has(yo.id)) return;
+      const to = Number(msg.to);
+      if (!to || !sala.conectados.has(to)) return;
+
+      if (msg.type === 'control') {
+        if (yo.rol !== 'admin') return; // solo el admin puede silenciar a otros
+        enviar(to, { type: 'control', callId: sala.callId, from: yo.id, accion: msg.accion });
+        return;
+      }
+
+      const salida = { type: msg.type, callId: sala.callId, from: yo.id };
       if (msg.type === 'ice') salida.candidate = msg.candidate;
       else salida.sdp = msg.sdp;
-      enviar(otro, salida);
+      enviar(to, salida);
       return;
     }
 
     // ---------- colgar ----------
     if (msg.type === 'hangup') {
-      const llamada = llamadas.get(String(msg.callId));
-      if (!llamada) return;
-      if (llamada.callerId !== yo.id && llamada.calleeId !== yo.id) return;
-      const otro = llamada.callerId === yo.id ? llamada.calleeId : llamada.callerId;
-      llamadas.delete(llamada.callId);
-      enviar(otro, { type: 'hangup', callId: llamada.callId, motivo: msg.motivo || 'colgada' });
+      const sala = salas.get(String(msg.callId || ''));
+      if (!sala || !sala.conectados.has(yo.id)) return;
+      if (yo.id === sala.adminId) cerrarSala(sala, msg.motivo || 'admin', yo.id);
+      else quitarDeSala(sala, yo.id);
       return;
     }
   });
@@ -215,27 +266,19 @@ wss.on('connection', (ws) => {
     if (!yo) return;
     const actual = usuarios.get(yo.id);
     if (actual && actual.ws === ws) usuarios.delete(yo.id);
-    for (const llamada of [...llamadas.values()]) {
-      if (llamada.callerId === yo.id || llamada.calleeId === yo.id) {
-        const otro = llamada.callerId === yo.id ? llamada.calleeId : llamada.callerId;
-        llamadas.delete(llamada.callId);
-        enviar(otro, { type: 'hangup', callId: llamada.callId, motivo: 'desconexion' });
+
+    for (const sala of [...salas.values()]) {
+      if (sala.adminId === yo.id) {
+        cerrarSala(sala, 'desconexion');
+      } else if (sala.conectados.has(yo.id)) {
+        quitarDeSala(sala, yo.id);
+      } else if (sala.participantes.has(yo.id)) {
+        sala.participantes.delete(yo.id);
       }
     }
     difundirPresencia();
   });
 });
-
-// Limpieza de llamadas que quedaron sonando.
-setInterval(() => {
-  for (const llamada of [...llamadas.values()]) {
-    if (llamada.estado === 'ringing' && Date.now() - llamada.creado > LLAMADA_TIMEOUT_MS) {
-      llamadas.delete(llamada.callId);
-      enviar(llamada.callerId, { type: 'hangup', callId: llamada.callId, motivo: 'no_contestada' });
-      enviar(llamada.calleeId, { type: 'hangup', callId: llamada.callId, motivo: 'no_contestada' });
-    }
-  }
-}, 15000);
 
 server.listen(PORT, () => {
   console.log(`[señalización] escuchando en :${PORT}`);

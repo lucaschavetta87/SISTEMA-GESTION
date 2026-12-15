@@ -5,23 +5,29 @@ import { supabase } from '../app/supabase';
 import type { Sesion } from '../app/lib/auth';
 
 // ============================================================================
-//  Videollamadas 1 a 1 (admin -> usuario)
-//  - Presencia vía servicio de señalización WebSocket.
-//  - Audio/video por WebRTC (directo o relay de Cloudflare TURN).
-//  - Overlay global: funciona desde cualquier pestaña del sistema.
+//  Videollamadas (administrador + hasta 2 usuarios)
+//  - El admin invita a 1 o 2 usuarios que estén en línea.
+//  - Los empleados se conectan solos (cámara y micrófono se abren al recibir).
+//  - El admin puede finalizar la llamada para todos y silenciar participantes.
+//  - Malla WebRTC: una conexión por par, con TURN de Cloudflare de respaldo.
 // ============================================================================
 
 type UsuarioOnline = { id: number; usuario: string; nombre: string; rol: string };
 
-type Llamada = {
-  callId: string;
-  peer: UsuarioOnline;
-  direccion: 'saliente' | 'entrante';
-  fase: 'ringing' | 'conectando' | 'en_curso';
-  inicio: number | null;
+type Remoto = {
+  id: number;
+  usuario: string;
+  nombre: string;
+  stream: MediaStream | null;
+  muteado: boolean;
 };
 
-type Entrante = { callId: string; from: UsuarioOnline };
+type Llamada = {
+  callId: string;
+  rol: 'admin' | 'empleado';
+  fase: 'esperando' | 'conectando' | 'en_curso';
+  inicio: number | null;
+};
 
 const COLOR = {
   panel: '#0f172a',
@@ -45,32 +51,28 @@ const botonBase: React.CSSProperties = {
 export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
   const [conectado, setConectado] = useState(false);
   const [usuariosOnline, setUsuariosOnline] = useState<UsuarioOnline[]>([]);
-  const [entrante, setEntrante] = useState<Entrante | null>(null);
   const [llamada, setLlamada] = useState<Llamada | null>(null);
+  const [remotos, setRemotos] = useState<Remoto[]>([]);
   const [panelAbierto, setPanelAbierto] = useState(false);
+  const [seleccionados, setSeleccionados] = useState<number[]>([]);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [segundos, setSegundos] = useState(0);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const pcsRef = useRef<Map<number, RTCPeerConnection>>(new Map());
+  const pendientesRef = useRef<Map<number, any[]>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
-  const remotoStreamRef = useRef<MediaStream | null>(null);
   const videoLocalRef = useRef<HTMLVideoElement | null>(null);
-  const videoRemotoRef = useRef<HTMLVideoElement | null>(null);
   const llamadaRef = useRef<Llamada | null>(null);
-  const entranteRef = useRef<Entrante | null>(null);
-  const pendientesRef = useRef<any[]>([]);
+  const invitadosRef = useRef<UsuarioOnline[]>([]);
   const handlerRef = useRef<(msg: any) => void>(() => {});
-  const timerLlamadaRef = useRef<any>(null);
   const ringTimerRef = useRef<any>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const avisoTimerRef = useRef<any>(null);
-  const timeoutRingRef = useRef<any>(null);
 
   llamadaRef.current = llamada;
-  entranteRef.current = entrante;
 
   // ------------------------------------------------------------------ helpers
   const mostrarAviso = (texto: string) => {
@@ -110,7 +112,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
           osc.start();
           osc.stop(ctx.currentTime + 0.6);
         } catch {
-          /* audio bloqueado por el navegador */
+          /* audio bloqueado */
         }
       };
       beep();
@@ -121,17 +123,18 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
   };
 
   // ------------------------------------------------------ registro en la base
-  const registrarLlamada = async (call: Llamada) => {
+  const registrarLlamada = async (callId: string, invitados: UsuarioOnline[]) => {
     if (!sesion || sesion.rol !== 'admin') return;
     try {
       await supabase.from('confix_videollamadas').insert([
         {
-          sala: call.callId,
+          sala: callId,
           iniciador_id: sesion.id,
           iniciador_nombre: sesion.nombre || sesion.usuario,
-          destinatario_id: call.peer.id,
-          destinatario_nombre: call.peer.nombre || call.peer.usuario,
+          destinatario_id: invitados[0]?.id ?? 0,
+          destinatario_nombre: invitados.map((u) => u.nombre || u.usuario).join(', '),
           estado: 'ringing',
+          detalle: JSON.stringify(invitados.map((u) => ({ id: u.id, nombre: u.nombre || u.usuario }))),
         },
       ]);
     } catch {
@@ -158,27 +161,20 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     });
   };
 
-  const motivoAEstado = (motivo?: string): string => {
-    if (motivo === 'rechazada') return 'rechazada';
-    if (motivo === 'no_contestada') return 'no_contestada';
-    if (motivo === 'fallida' || motivo === 'sin_dispositivos') return 'fallida';
-    return 'finalizada';
-  };
-
   // ------------------------------------------------------------- limpieza
   const limpiarLlamada = () => {
     pararTimbrado();
-    clearTimeout(timeoutRingRef.current);
-    try {
-      pcRef.current?.close();
-    } catch {}
-    pcRef.current = null;
+    for (const pc of pcsRef.current.values()) {
+      try {
+        pc.close();
+      } catch {}
+    }
+    pcsRef.current.clear();
+    pendientesRef.current.clear();
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
-    remotoStreamRef.current = null;
-    pendientesRef.current = [];
     if (videoLocalRef.current) videoLocalRef.current.srcObject = null;
-    if (videoRemotoRef.current) videoRemotoRef.current.srcObject = null;
+    setRemotos([]);
     setLlamada(null);
     setSegundos(0);
     setMicOn(true);
@@ -201,7 +197,40 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     }
   };
 
-  const crearPC = async (callId: string): Promise<RTCPeerConnection | null> => {
+  const buscarUsuario = (id: number): UsuarioOnline => {
+    const enRemotos = remotos.find((r) => r.id === id);
+    if (enRemotos) return { id, usuario: enRemotos.usuario, nombre: enRemotos.nombre, rol: 'usuario' };
+    const enOnline = usuariosOnline.find((u) => u.id === id);
+    if (enOnline) return enOnline;
+    return { id, usuario: `usuario-${id}`, nombre: `Usuario ${id}`, rol: 'usuario' };
+  };
+
+  // ------------------------------------------------------------- WebRTC
+  const agregarTracks = (pc: RTCPeerConnection) => {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    if (pc.getSenders().length > 0) return;
+    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  };
+
+  const flushIce = async (peerId: number) => {
+    const pc = pcsRef.current.get(peerId);
+    if (!pc || !pc.remoteDescription) return;
+    const cola = pendientesRef.current.get(peerId) ?? [];
+    pendientesRef.current.delete(peerId);
+    for (const msg of cola) {
+      if (msg.type !== 'ice') continue;
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+      } catch {
+        /* candidato inválido */
+      }
+    }
+  };
+
+  const crearPC = async (callId: string, peer: UsuarioOnline): Promise<RTCPeerConnection | null> => {
+    const existente = pcsRef.current.get(peer.id);
+    if (existente) return existente;
     try {
       let iceServers: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
       try {
@@ -215,37 +244,23 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
       }
 
       const pc = new RTCPeerConnection({ iceServers });
-      pcRef.current = pc;
+      pcsRef.current.set(peer.id, pc);
 
       pc.onicecandidate = (e) => {
-        if (e.candidate) enviar({ type: 'ice', callId, candidate: e.candidate });
+        if (e.candidate) enviar({ type: 'ice', callId, to: peer.id, candidate: e.candidate });
       };
       pc.ontrack = (e) => {
-        remotoStreamRef.current = e.streams[0] ?? new MediaStream([e.track]);
-        if (videoRemotoRef.current && videoRemotoRef.current.srcObject !== remotoStreamRef.current) {
-          videoRemotoRef.current.srcObject = remotoStreamRef.current;
-        }
+        const stream = e.streams[0] ?? new MediaStream([e.track]);
+        setRemotos((prev) => prev.map((r) => (r.id === peer.id ? { ...r, stream } : r)));
       };
       pc.onconnectionstatechange = () => {
-        if (!pcRef.current) return;
         if (pc.connectionState === 'connected') {
           pararTimbrado();
+          setLlamada((prev) => (prev ? { ...prev, fase: 'en_curso', inicio: prev.inicio ?? Date.now() } : prev));
           const actual = llamadaRef.current;
-          setLlamada((prev) =>
-            prev ? { ...prev, fase: 'en_curso', inicio: prev.inicio ?? Date.now() } : prev
-          );
-          if (actual?.direccion === 'saliente') {
-            actualizarLlamada(callId, {
-              estado: 'en_curso',
-              contestado_en: new Date().toISOString(),
-            });
+          if (actual?.rol === 'admin') {
+            actualizarLlamada(actual.callId, { estado: 'en_curso', contestado_en: new Date().toISOString() });
           }
-        }
-        if (pc.connectionState === 'failed') {
-          mostrarAviso('Se perdió la conexión de la llamada.');
-          finalizarRegistro(callId, 'fallida', llamadaRef.current?.inicio ?? null);
-          enviar({ type: 'hangup', callId, motivo: 'fallida' });
-          limpiarLlamada();
         }
       };
       return pc;
@@ -255,102 +270,43 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     }
   };
 
-  const agregarTracks = (pc: RTCPeerConnection, stream: MediaStream) => {
-    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
-  };
-
-  // ------------------------------------------------------------- WebRTC
-  const iniciarComoLlamador = async (call: Llamada) => {
-    const stream = await obtenerMedios();
-    if (!stream) {
-      mostrarAviso('No hay cámara ni micrófono disponibles.');
-      enviar({ type: 'hangup', callId: call.callId, motivo: 'sin_dispositivos' });
-      finalizarRegistro(call.callId, 'fallida', null);
-      limpiarLlamada();
-      return;
-    }
-    localStreamRef.current = stream;
-    if (videoLocalRef.current) videoLocalRef.current.srcObject = stream;
-
-    const pc = await crearPC(call.callId);
-    if (!pc) {
-      stream.getTracks().forEach((t) => t.stop());
-      enviar({ type: 'hangup', callId: call.callId, motivo: 'fallida' });
-      finalizarRegistro(call.callId, 'fallida', null);
-      limpiarLlamada();
-      return;
-    }
-    agregarTracks(pc, stream);
+  const ofrecerA = async (callId: string, peer: UsuarioOnline) => {
+    const pc = await crearPC(callId, peer);
+    if (!pc) return;
+    agregarTracks(pc);
+    if (pc.signalingState !== 'stable') return;
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    enviar({ type: 'offer', callId: call.callId, sdp: pc.localDescription });
-    setLlamada((prev) => (prev ? { ...prev, fase: 'conectando' } : prev));
+    enviar({ type: 'offer', callId, to: peer.id, sdp: pc.localDescription });
   };
 
-  const procesarPendientes = async () => {
-    const pc = pcRef.current;
+  const manejarOffer = async (msg: any) => {
+    const peer = buscarUsuario(Number(msg.from));
+    const pc = await crearPC(msg.callId, peer);
     if (!pc) return;
-    const cola = [...pendientesRef.current];
-    pendientesRef.current = [];
-    for (const msg of cola) {
-      try {
-        if (msg.type === 'offer') await recibirOffer(msg);
-        else if (msg.type === 'answer') await recibirAnswer(msg);
-        else if (msg.type === 'ice') await recibirIce(msg);
-      } catch {
-        /* seguimos con el siguiente */
-      }
-    }
-  };
-
-  // Procesa candidatos ICE que llegaron antes de tener la descripción remota.
-  const flushIce = async () => {
-    const pc = pcRef.current;
-    if (!pc || !pc.remoteDescription) return;
-    const resto: any[] = [];
-    for (const msg of pendientesRef.current) {
-      if (msg.type === 'ice') {
-        try {
-          await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
-        } catch {
-          /* candidato inválido */
-        }
-      } else {
-        resto.push(msg);
-      }
-    }
-    pendientesRef.current = resto;
-  };
-
-  const recibirOffer = async (msg: any) => {
-    const pc = pcRef.current;
-    if (!pc) {
-      pendientesRef.current.push(msg);
-      return;
-    }
+    agregarTracks(pc);
     await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    enviar({ type: 'answer', callId: msg.callId, sdp: pc.localDescription });
-    await flushIce();
+    enviar({ type: 'answer', callId: msg.callId, to: peer.id, sdp: pc.localDescription });
+    await flushIce(peer.id);
   };
 
-  const recibirAnswer = async (msg: any) => {
-    const pc = pcRef.current;
-    if (!pc) {
-      pendientesRef.current.push(msg);
-      return;
-    }
-    if (pc.signalingState === 'have-local-offer') {
-      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-      await flushIce();
-    }
+  const manejarAnswer = async (msg: any) => {
+    const peerId = Number(msg.from);
+    const pc = pcsRef.current.get(peerId);
+    if (!pc || pc.signalingState !== 'have-local-offer') return;
+    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    await flushIce(peerId);
   };
 
-  const recibirIce = async (msg: any) => {
-    const pc = pcRef.current;
+  const manejarIce = async (msg: any) => {
+    const peerId = Number(msg.from);
+    const pc = pcsRef.current.get(peerId);
     if (!pc || !pc.remoteDescription) {
-      pendientesRef.current.push(msg);
+      const cola = pendientesRef.current.get(peerId) ?? [];
+      cola.push(msg);
+      pendientesRef.current.set(peerId, cola);
       return;
     }
     try {
@@ -360,73 +316,76 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     }
   };
 
-  // ------------------------------------------------------------- acciones UI
-  const llamar = (peer: UsuarioOnline) => {
-    if (llamadaRef.current || entranteRef.current) return;
-    const callId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
-    const call: Llamada = { callId, peer, direccion: 'saliente', fase: 'ringing', inicio: null };
-    setLlamada(call);
-    setPanelAbierto(false);
-    enviar({ type: 'call', to: peer.id, callId });
-    registrarLlamada(call);
-    iniciarTimbrado();
-    clearTimeout(timeoutRingRef.current);
-    timeoutRingRef.current = setTimeout(() => {
-      if (llamadaRef.current?.callId === callId && llamadaRef.current.fase === 'ringing') {
-        enviar({ type: 'hangup', callId, motivo: 'no_contestada' });
-        finalizarRegistro(callId, 'no_contestada', null);
-        limpiarLlamada();
-      }
-    }, 45000);
+  const agregarRemoto = (user: UsuarioOnline) => {
+    setRemotos((prev) =>
+      prev.some((r) => r.id === user.id)
+        ? prev
+        : [...prev, { id: user.id, usuario: user.usuario, nombre: user.nombre || user.usuario, stream: null, muteado: false }]
+    );
   };
 
-  const aceptarLlamada = async () => {
-    const inc = entranteRef.current;
-    if (!inc) return;
-    pararTimbrado();
-    const call: Llamada = {
-      callId: inc.callId,
-      peer: inc.from,
-      direccion: 'entrante',
-      fase: 'conectando',
-      inicio: null,
-    };
-    setEntrante(null);
+  const quitarRemoto = (id: number) => {
+    const pc = pcsRef.current.get(id);
+    try {
+      pc?.close();
+    } catch {}
+    pcsRef.current.delete(id);
+    pendientesRef.current.delete(id);
+    setRemotos((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  // ------------------------------------------------------------- acciones UI
+  const iniciarLlamada = async () => {
+    if (!sesion || llamadaRef.current) return;
+    const invitados = usuariosOnline.filter((u) => seleccionados.includes(u.id)).slice(0, 2);
+    if (!invitados.length) return;
+
+    const callId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+    const call: Llamada = { callId, rol: 'admin', fase: 'esperando', inicio: null };
     setLlamada(call);
-    enviar({ type: 'accept', callId: inc.callId });
+    llamadaRef.current = call;
+    invitadosRef.current = invitados;
+    setPanelAbierto(false);
+    setSeleccionados([]);
 
     const stream = await obtenerMedios();
     if (!stream) {
       mostrarAviso('No hay cámara ni micrófono disponibles.');
-      enviar({ type: 'hangup', callId: inc.callId, motivo: 'sin_dispositivos' });
       limpiarLlamada();
       return;
     }
     localStreamRef.current = stream;
-    if (videoLocalRef.current) videoLocalRef.current.srcObject = stream;
-    const pc = await crearPC(inc.callId);
-    if (!pc) {
-      enviar({ type: 'hangup', callId: inc.callId, motivo: 'fallida' });
+    enviar({ type: 'call', callId, to: invitados.map((u) => u.id) });
+    registrarLlamada(callId, invitados);
+    iniciarTimbrado();
+  };
+
+  const ingresarComoEmpleado = async (msg: any) => {
+    if (llamadaRef.current) {
+      enviar({ type: 'hangup', callId: msg.callId, motivo: 'ocupado' });
+      return;
+    }
+    const call: Llamada = { callId: msg.callId, rol: 'empleado', fase: 'conectando', inicio: null };
+    setLlamada(call);
+    llamadaRef.current = call;
+    setPanelAbierto(false);
+
+    const stream = await obtenerMedios();
+    if (!stream) {
+      enviar({ type: 'hangup', callId: msg.callId, motivo: 'sin_dispositivos' });
+      mostrarAviso('No hay cámara ni micrófono disponibles.');
       limpiarLlamada();
       return;
     }
-    agregarTracks(pc, stream);
-    procesarPendientes();
-  };
-
-  const rechazarLlamada = () => {
-    const inc = entranteRef.current;
-    if (!inc) return;
-    enviar({ type: 'reject', callId: inc.callId });
-    setEntrante(null);
-    pararTimbrado();
+    localStreamRef.current = stream;
+    enviar({ type: 'join', callId: msg.callId });
   };
 
   const colgar = () => {
     const call = llamadaRef.current;
     if (call) {
       enviar({ type: 'hangup', callId: call.callId, motivo: 'colgada' });
-      finalizarRegistro(call.callId, 'finalizada', call.inicio);
+      if (call.rol === 'admin') finalizarRegistro(call.callId, 'finalizada', call.inicio);
     }
     limpiarLlamada();
   };
@@ -445,6 +404,14 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     setCamOn(track.enabled);
   };
 
+  const silenciarRemoto = (remoto: Remoto) => {
+    const callId = llamadaRef.current?.callId;
+    if (!callId) return;
+    const accion = remoto.muteado ? 'unmute' : 'mute';
+    enviar({ type: 'control', callId, to: remoto.id, accion });
+    setRemotos((prev) => prev.map((r) => (r.id === remoto.id ? { ...r, muteado: !remoto.muteado } : r)));
+  };
+
   // ------------------------------------------------------------- mensajes WS
   const manejarMensaje = (msg: any) => {
     switch (msg.type) {
@@ -453,83 +420,90 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
         break;
 
       case 'incoming':
-        setEntrante({ callId: msg.callId, from: msg.from });
-        iniciarTimbrado();
+        ingresarComoEmpleado(msg);
         break;
 
-      case 'accepted': {
-        const actual = llamadaRef.current;
-        if (actual && actual.callId === msg.callId) {
-          pararTimbrado();
-          clearTimeout(timeoutRingRef.current);
-          iniciarComoLlamador(actual);
+      case 'call-status': {
+        const faltantes = [...(msg.offline || []), ...(msg.ocupados || [])]
+          .map((id: number) => invitadosRef.current.find((u) => u.id === id)?.nombre || `Usuario ${id}`)
+          .filter(Boolean);
+        if (faltantes.length) {
+          mostrarAviso(`No se pudo invitar a: ${faltantes.join(', ')} (no disponible).`);
         }
         break;
       }
 
-      case 'rejected': {
-        const actual = llamadaRef.current;
-        if (actual && actual.callId === msg.callId) {
-          mostrarAviso(`${actual.peer.nombre || actual.peer.usuario} rechazó la llamada.`);
-          finalizarRegistro(actual.callId, 'rechazada', null);
-          limpiarLlamada();
+      case 'room-state': {
+        for (const p of msg.participantes || []) {
+          agregarRemoto(p);
+          if ((sesion?.id ?? 0) < p.id) ofrecerA(msg.callId, p);
         }
         break;
       }
 
-      case 'busy': {
-        const actual = llamadaRef.current;
-        if (actual && actual.callId === msg.callId) {
-          mostrarAviso(`${actual.peer.nombre || actual.peer.usuario} está en otra llamada.`);
-          limpiarLlamada();
-        }
+      case 'peer-joined':
+        agregarRemoto(msg.user);
+        if ((sesion?.id ?? 0) < msg.user.id) ofrecerA(msg.callId, msg.user);
+        pararTimbrado();
         break;
-      }
+
+      case 'peer-left':
+        quitarRemoto(Number(msg.userId));
+        break;
 
       case 'offer':
-        recibirOffer(msg);
+        manejarOffer(msg);
         break;
 
       case 'answer':
-        recibirAnswer(msg);
+        manejarAnswer(msg);
         break;
 
       case 'ice':
-        recibirIce(msg);
+        manejarIce(msg);
         break;
+
+      case 'control': {
+        const track = localStreamRef.current?.getAudioTracks()[0];
+        if (track) {
+          track.enabled = msg.accion === 'unmute';
+          setMicOn(track.enabled);
+        }
+        mostrarAviso(msg.accion === 'mute' ? 'El administrador silenció tu micrófono.' : 'El administrador habilitó tu micrófono.');
+        break;
+      }
 
       case 'hangup': {
         const actual = llamadaRef.current;
         if (actual && actual.callId === msg.callId) {
-          const motivo = msg.motivo;
           const texto =
-            motivo === 'no_contestada'
-              ? 'La llamada no fue contestada.'
-              : motivo === 'rechazada'
-                ? 'La llamada fue rechazada.'
-                : motivo === 'desconexion'
-                  ? 'La otra persona se desconectó.'
-                  : 'La llamada terminó.';
+            msg.motivo === 'desconexion'
+              ? 'Se perdió la conexión con la llamada.'
+              : msg.motivo === 'admin'
+                ? 'El administrador finalizó la llamada.'
+                : 'La llamada terminó.';
           mostrarAviso(texto);
-          if (actual.direccion === 'saliente') {
-            finalizarRegistro(actual.callId, motivoAEstado(motivo), actual.inicio);
-          }
+          if (actual.rol === 'admin') finalizarRegistro(actual.callId, 'finalizada', actual.inicio);
           limpiarLlamada();
         }
-        setEntrante((prev) => (prev && prev.callId === msg.callId ? null : prev));
         break;
       }
 
       case 'error': {
-        const actual = llamadaRef.current;
-        if (msg.error === 'usuario_offline') {
-          mostrarAviso('El usuario ya no está en línea.');
-          if (actual && actual.callId === msg.callId) limpiarLlamada();
+        if (msg.error === 'sala_invalida') {
+          mostrarAviso('La llamada ya no está disponible.');
+          limpiarLlamada();
         } else if (msg.error === 'solo_admin_inicia') {
           mostrarAviso('Solo un administrador puede iniciar llamadas.');
         } else if (msg.error === 'token_invalido') {
           mostrarAviso('La sesión de llamadas expiró. Recargá la página.');
         }
+        break;
+      }
+
+      case 'busy': {
+        mostrarAviso('Ya estás en otra llamada.');
+        limpiarLlamada();
         break;
       }
     }
@@ -605,13 +579,10 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
     return () => clearInterval(t);
   }, [llamada?.inicio]);
 
-  // ------------------------------------------------------------- videos
+  // ------------------------------------------------------------- video local
   useEffect(() => {
     if (videoLocalRef.current && localStreamRef.current && videoLocalRef.current.srcObject !== localStreamRef.current) {
       videoLocalRef.current.srcObject = localStreamRef.current;
-    }
-    if (videoRemotoRef.current && remotoStreamRef.current && videoRemotoRef.current.srcObject !== remotoStreamRef.current) {
-      videoRemotoRef.current.srcObject = remotoStreamRef.current;
     }
   });
 
@@ -650,14 +621,16 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
             borderRadius: 12,
             fontWeight: 600,
             boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
+            maxWidth: 'calc(100vw - 32px)',
+            textAlign: 'center',
           }}
         >
           {aviso}
         </div>
       )}
 
-      {/* Botón flotante (admin: abre panel; usuario: estado) */}
-      {!enLlamada && !entrante && (
+      {/* Botón flotante */}
+      {!enLlamada && (
         <button
           onClick={() => setPanelAbierto((v) => !v)}
           title={esAdmin ? 'Videollamadas' : 'Estado de videollamadas'}
@@ -682,8 +655,8 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
         </button>
       )}
 
-      {/* Panel de usuarios en línea */}
-      {panelAbierto && !enLlamada && !entrante && (
+      {/* Panel */}
+      {panelAbierto && !enLlamada && (
         <div
           className="confix-video-panel"
           style={{
@@ -691,7 +664,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
             right: 20,
             bottom: 84,
             zIndex: 10040,
-            width: 'min(320px, calc(100vw - 40px))',
+            width: 'min(340px, calc(100vw - 40px))',
             backgroundColor: COLOR.panel,
             color: COLOR.texto,
             borderRadius: 16,
@@ -706,86 +679,75 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
               {conectado ? '● en línea' : '● desconectado'}
             </span>
           </div>
+
           {esAdmin ? (
             <>
               <div style={{ fontSize: '0.72rem', color: COLOR.suave, fontWeight: 700, textTransform: 'uppercase', margin: '10px 0 8px' }}>
-                Usuarios en línea ({otrosOnline.length})
+                Usuarios en línea ({otrosOnline.length}) · elegí hasta 2
               </div>
               {otrosOnline.length === 0 && (
                 <div style={{ color: COLOR.suave, fontSize: '0.85rem', padding: '8px 0' }}>
                   No hay otros usuarios conectados.
                 </div>
               )}
-              {otrosOnline.map((u) => (
-                <div
-                  key={u.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '8px 0',
-                    borderBottom: `1px solid ${COLOR.borde}`,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{u.nombre || u.usuario}</div>
-                    <div style={{ fontSize: '0.7rem', color: COLOR.suave }}>
-                      @{u.usuario} · {u.rol}
-                    </div>
-                  </div>
-                  <button onClick={() => llamar(u)} style={{ ...botonBase, backgroundColor: COLOR.acento, color: '#fff' }}>
-                    📞 Llamar
-                  </button>
-                </div>
-              ))}
+              <div style={{ maxHeight: 260, overflowY: 'auto' }}>
+                {otrosOnline.map((u) => {
+                  const marcado = seleccionados.includes(u.id);
+                  const lleno = seleccionados.length >= 2 && !marcado;
+                  return (
+                    <label
+                      key={u.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '8px 0',
+                        borderBottom: `1px solid ${COLOR.borde}`,
+                        cursor: lleno ? 'not-allowed' : 'pointer',
+                        opacity: lleno ? 0.45 : 1,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={marcado}
+                        disabled={lleno}
+                        onChange={() =>
+                          setSeleccionados((prev) =>
+                            marcado ? prev.filter((x) => x !== u.id) : [...prev, u.id].slice(0, 2)
+                          )
+                        }
+                      />
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{u.nombre || u.usuario}</div>
+                        <div style={{ fontSize: '0.7rem', color: COLOR.suave }}>
+                          @{u.usuario} · {u.rol}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+              <button
+                onClick={iniciarLlamada}
+                disabled={seleccionados.length === 0}
+                style={{
+                  ...botonBase,
+                  marginTop: 12,
+                  width: '100%',
+                  backgroundColor: seleccionados.length ? COLOR.acento : '#475569',
+                  color: '#fff',
+                  cursor: seleccionados.length ? 'pointer' : 'not-allowed',
+                }}
+              >
+                📞 Llamar ({seleccionados.length})
+              </button>
             </>
           ) : (
             <div style={{ fontSize: '0.85rem', color: COLOR.suave, lineHeight: 1.5 }}>
-              Podés recibir videollamadas del administrador mientras estés logueado. Te va a sonar la
-              llamada en cualquier pantalla del sistema.
+              Podés recibir videollamadas del administrador mientras estés logueado. La cámara y el
+              micrófono se abren automáticamente al recibir la llamada.
             </div>
           )}
-        </div>
-      )}
-
-      {/* Llamada entrante */}
-      {entrante && (
-        <div
-          className="confix-video-window"
-          style={{
-            position: 'fixed',
-            right: 20,
-            bottom: 20,
-            zIndex: 10060,
-            width: 'min(320px, calc(100vw - 40px))',
-            backgroundColor: COLOR.panel,
-            color: COLOR.texto,
-            borderRadius: 18,
-            border: `2px solid ${COLOR.acento}`,
-            boxShadow: '0 24px 60px rgba(0,0,0,0.55)',
-            padding: 18,
-          }}
-        >
-          <div style={{ fontSize: '0.75rem', color: COLOR.suave, fontWeight: 700, textTransform: 'uppercase' }}>
-            Videollamada entrante
-          </div>
-          <div style={{ fontSize: '1.2rem', fontWeight: 800, margin: '6px 0 14px' }}>
-            {entrante.from.nombre || entrante.from.usuario}
-          </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              onClick={aceptarLlamada}
-              style={{ ...botonBase, flex: 1, backgroundColor: COLOR.ok, color: '#fff' }}
-            >
-              ✅ Aceptar
-            </button>
-            <button
-              onClick={rechazarLlamada}
-              style={{ ...botonBase, flex: 1, backgroundColor: COLOR.peligro, color: '#fff' }}
-            >
-              ❌ Rechazar
-            </button>
-          </div>
         </div>
       )}
 
@@ -798,7 +760,7 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
             right: 20,
             bottom: 20,
             zIndex: 10060,
-            width: 'min(400px, calc(100vw - 40px))',
+            width: 'min(440px, calc(100vw - 40px))',
             borderRadius: 18,
             overflow: 'hidden',
             backgroundColor: COLOR.panel,
@@ -807,26 +769,67 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
             boxShadow: '0 24px 60px rgba(0,0,0,0.55)',
           }}
         >
-          <div style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>
-              {llamada.fase === 'ringing'
-                ? `Llamando a ${llamada.peer.nombre || llamada.peer.usuario}…`
-                : llamada.fase === 'conectando'
-                  ? 'Conectando…'
-                  : `${llamada.peer.nombre || llamada.peer.usuario}`}
+          <div style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontWeight: 800, fontSize: '0.95rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {llamada.rol === 'admin' ? 'Llamada iniciada' : 'Llamada del administrador'}
+              {remotos.length > 0 ? ` · ${remotos.map((r) => r.nombre).join(', ')}` : ''}
             </div>
-            <div style={{ fontSize: '0.8rem', color: COLOR.suave, fontVariantNumeric: 'tabular-nums' }}>
-              {llamada.fase === 'en_curso' ? mmss : ''}
+            <div style={{ fontSize: '0.8rem', color: COLOR.suave, fontVariantNumeric: 'tabular-nums', flex: '0 0 auto' }}>
+              {llamada.fase === 'en_curso' ? mmss : llamada.fase === 'esperando' ? 'Esperando…' : 'Conectando…'}
             </div>
           </div>
 
-          <div style={{ position: 'relative', backgroundColor: '#000', aspectRatio: '4 / 3' }}>
-            <video
-              ref={videoRemotoRef}
-              autoPlay
-              playsInline
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
+          <div style={{ position: 'relative', backgroundColor: '#000', padding: 6 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: remotos.length > 1 ? '1fr 1fr' : '1fr',
+                gap: 6,
+              }}
+            >
+              {remotos.length === 0 && (
+                <div
+                  style={{
+                    aspectRatio: '4 / 3',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#94a3b8',
+                    fontSize: '0.85rem',
+                    textAlign: 'center',
+                    padding: 20,
+                  }}
+                >
+                  {llamada.fase === 'esperando' ? 'Esperando que se conecten…' : 'Conectando…'}
+                </div>
+              )}
+              {remotos.map((r) => (
+                <div key={r.id} style={{ position: 'relative', backgroundColor: '#0b1220', borderRadius: 10, overflow: 'hidden' }}>
+                  <video
+                    autoPlay
+                    playsInline
+                    ref={(el) => {
+                      if (el && r.stream && el.srcObject !== r.stream) el.srcObject = r.stream;
+                    }}
+                    style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block' }}
+                  />
+                  <span style={{ position: 'absolute', left: 8, bottom: 6, fontSize: '0.65rem', background: 'rgba(0,0,0,0.55)', padding: '2px 6px', borderRadius: 6 }}>
+                    {r.nombre}
+                    {r.muteado ? ' 🔇' : ''}
+                  </span>
+                  {esAdmin && (
+                    <button
+                      onClick={() => silenciarRemoto(r)}
+                      title={r.muteado ? 'Habilitar micrófono' : 'Silenciar micrófono'}
+                      style={{ position: 'absolute', top: 6, right: 6, ...botonBase, padding: '4px 7px', fontSize: '0.75rem', backgroundColor: r.muteado ? COLOR.peligro : 'rgba(0,0,0,0.55)', color: '#fff' }}
+                    >
+                      {r.muteado ? '🔊' : '🔇'}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
             <video
               ref={videoLocalRef}
               autoPlay
@@ -834,10 +837,10 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
               muted
               style={{
                 position: 'absolute',
-                right: 10,
-                bottom: 10,
-                width: 100,
-                height: 75,
+                right: 12,
+                bottom: 12,
+                width: 96,
+                height: 72,
                 borderRadius: 10,
                 border: '2px solid rgba(255,255,255,0.6)',
                 objectFit: 'cover',
@@ -845,67 +848,27 @@ export default function VideoLlamadas({ sesion }: { sesion: Sesion | null }) {
                 backgroundColor: '#111',
               }}
             />
-            {llamada.fase !== 'en_curso' && (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#e2e8f0',
-                  fontSize: '2rem',
-                  background: 'rgba(15,23,42,0.55)',
-                }}
-              >
-                {llamada.direccion === 'saliente' ? '📞' : '🎥'}
-              </div>
-            )}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, padding: 14 }}>
             <button
               onClick={alternarMic}
               title={micOn ? 'Silenciar micrófono' : 'Activar micrófono'}
-              style={{
-                ...botonBase,
-                backgroundColor: micOn ? '#334155' : COLOR.peligro,
-                color: '#fff',
-                width: 46,
-                height: 46,
-                borderRadius: '50%',
-                padding: 0,
-              }}
+              style={{ ...botonBase, backgroundColor: micOn ? '#334155' : COLOR.peligro, color: '#fff', width: 46, height: 46, borderRadius: '50%', padding: 0 }}
             >
               {micOn ? '🎤' : '🔇'}
             </button>
             <button
               onClick={alternarCam}
               title={camOn ? 'Apagar cámara' : 'Prender cámara'}
-              style={{
-                ...botonBase,
-                backgroundColor: camOn ? '#334155' : COLOR.peligro,
-                color: '#fff',
-                width: 46,
-                height: 46,
-                borderRadius: '50%',
-                padding: 0,
-              }}
+              style={{ ...botonBase, backgroundColor: camOn ? '#334155' : COLOR.peligro, color: '#fff', width: 46, height: 46, borderRadius: '50%', padding: 0 }}
             >
               {camOn ? '📷' : '🚫'}
             </button>
             <button
               onClick={colgar}
-              title="Colgar"
-              style={{
-                ...botonBase,
-                backgroundColor: COLOR.peligro,
-                color: '#fff',
-                width: 64,
-                height: 46,
-                borderRadius: 23,
-                padding: 0,
-              }}
+              title={llamada.rol === 'admin' ? 'Finalizar llamada' : 'Salir de la llamada'}
+              style={{ ...botonBase, backgroundColor: COLOR.peligro, color: '#fff', width: 64, height: 46, borderRadius: 23, padding: 0 }}
             >
               ❌
             </button>
