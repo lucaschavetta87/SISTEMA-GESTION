@@ -6,9 +6,10 @@ import {
   obtenerWebhook,
   EVOLUTION_INSTANCIA,
 } from '../../../../app/lib/whatsapp/evolution';
-import { geminiConfigurado, MODELO } from '../../../../app/lib/whatsapp/gemini';
+import { geminiConfigurado, MODELO, MODELO_TTS, VOZ_TTS } from '../../../../app/lib/whatsapp/gemini';
 import { obtenerConfig } from '../../../../app/lib/whatsapp/config';
 import { resumenPrecios } from '../../../../app/lib/whatsapp/prices';
+import { esNumeroJefe, numeroJefeE164 } from '../../../../app/lib/whatsapp/jefe';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -86,9 +87,22 @@ export async function GET() {
     contar('whatsapp_mensajes_log'),
   ]);
 
+  const numeroJefe = numeroJefeE164();
+  const modoJefe = {
+    configurado: esNumeroJefe('2613732989'),
+    numero: numeroJefe ? `…${numeroJefe.slice(-4)}` : null,
+    tts: {
+      disponible: geminiConfigurado(),
+      modelo: MODELO_TTS,
+      voz: VOZ_TTS,
+    },
+    pendientes: await contar('whatsapp_preguntas_pendientes'),
+  };
+
   return NextResponse.json({
     ok: Boolean(entorno.evolution && entorno.gemini),
     entorno,
+    modoJefe,
     config,
     configError,
     evolution,

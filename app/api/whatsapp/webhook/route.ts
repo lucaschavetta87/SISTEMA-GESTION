@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '../../../../app/supabase';
-import { llamarGemini, geminiConfigurado, MAX_VUELTAS } from '../../../../app/lib/whatsapp/gemini';
+import { llamarGemini, geminiConfigurado, generarAudio, MAX_VUELTAS } from '../../../../app/lib/whatsapp/gemini';
 import { TOOLS_WHATSAPP, ejecutarTool, NOMBRES_TOOLS } from '../../../../app/lib/whatsapp/tools';
+import { TOOLS_JEFE, PROMPT_JEFE, cargarPendientes, esNumeroJefe, ejecutarToolJefe } from '../../../../app/lib/whatsapp/jefe';
 import { armarPrompt } from '../../../../app/lib/whatsapp/prompt';
 import { obtenerConfig } from '../../../../app/lib/whatsapp/config';
 import {
   enviarWhatsApp,
+  enviarWhatsAppAudio,
   descargarMedia,
   extraerTelefono,
   jidTelefono,
@@ -123,8 +125,9 @@ async function procesarMensaje(entrada: {
   telefono: string;
   texto: string;
   media?: MediaEntrante;
+  esJefe?: boolean;
 }): Promise<void> {
-  const { chatId, telefono, texto } = entrada;
+  const { chatId, telefono, texto, esJefe = false } = entrada;
 
   let config;
   try {
@@ -134,7 +137,7 @@ async function procesarMensaje(entrada: {
     return;
   }
 
-  if (!config.bot_activo) {
+  if (!config.bot_activo && !esJefe) {
     console.log('[whatsapp] bot desactivado, no se responde a', telefono);
     return;
   }
@@ -182,11 +185,30 @@ async function procesarMensaje(entrada: {
   contents.push({ role: 'user', parts: partesActuales });
 
   let respuesta = '';
-  const prompt = armarPrompt(config);
+  let prompt: string;
+  let tools: any[];
+
+  if (esJefe) {
+    const pendientes = await cargarPendientes();
+    const bloquePendientes = pendientes.length
+      ? `\n\nPREGUNTAS PENDIENTES DE CLIENTES (respondelas con responder_pendiente cuando Lautaro dé la respuesta):\n` +
+        pendientes.map((p) => `- [id ${p.id}] ${p.telefono_cliente}: "${p.pregunta}"`).join('\n')
+      : '';
+    prompt = PROMPT_JEFE + bloquePendientes;
+    // El jefe no necesita la tool de escalar (es para clientes).
+    const toolsBaseJefe = TOOLS_WHATSAPP.map((grupo: any) => ({
+      ...grupo,
+      functionDeclarations: grupo.functionDeclarations.filter((t: any) => t.name !== 'escalar_al_jefe'),
+    }));
+    tools = [...toolsBaseJefe, ...TOOLS_JEFE];
+  } else {
+    prompt = armarPrompt(config);
+    tools = TOOLS_WHATSAPP;
+  }
 
   try {
     for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
-      const res = await llamarGemini(contents as any, TOOLS_WHATSAPP, prompt);
+      const res = await llamarGemini(contents as any, tools, prompt);
 
       const textos = res.partes.filter((p: any) => typeof p.text === 'string' && p.text.trim());
       if (textos.length) respuesta = textos.map((p: any) => String(p.text)).join('').trim();
@@ -197,7 +219,10 @@ async function procesarMensaje(entrada: {
       const functionResponses: any[] = [];
       for (const p of calls) {
         const fc = p.functionCall!;
-        const resultado = await ejecutarTool(fc.name, fc.args ?? {}, { telefono });
+        const jefe = esJefe ? await ejecutarToolJefe(fc.name, fc.args ?? {}, { telefono }) : { manejada: false };
+        const resultado = jefe.manejada
+          ? jefe.resultado
+          : await ejecutarTool(fc.name, fc.args ?? {}, { telefono });
         const fr: any = {
           functionResponse: { name: fc.name, response: { resultado } },
         };
@@ -234,7 +259,18 @@ async function procesarMensaje(entrada: {
     { rol: 'assistant', texto: respuesta },
   ]);
 
-  const enviado = await enviarWhatsApp(telefono, respuesta);
+  // Modo jefe: si Lautaro mandó un audio o pidió la respuesta en audio,
+  // respondemos con nota de voz (voz femenina). Si falla, cae a texto.
+  const pidioAudio = esJefe && /(audio|nota de voz|en voz)/i.test(texto || '');
+  const responderConAudio =
+    esJefe && (entrada.media?.tipo === 'audio' || pidioAudio) && respuesta.length <= 1200;
+
+  let enviado = false;
+  if (responderConAudio) {
+    const tts = await generarAudio(respuesta);
+    if (tts) enviado = await enviarWhatsAppAudio(telefono, tts.base64);
+  }
+  if (!enviado) enviado = await enviarWhatsApp(telefono, respuesta);
   if (!enviado) {
     console.error('[whatsapp] no se pudo enviar la respuesta a', telefono);
     return;
@@ -312,6 +348,9 @@ export async function POST(req: Request) {
   const telefono = extraerTelefono(jidTel);
   if (!telefono) return NextResponse.json({ ok: true, skipped: 'sin telefono' });
 
+  // Modo jefe: sólo el número autorizado (el token del webhook ya se validó arriba).
+  const esJefe = esNumeroJefe(telefono);
+
   const chatId = remoteJid || jidTel;
   const messageId = String(data?.key?.id || '');
   const texto = textoDeMensaje(data?.message);
@@ -343,13 +382,13 @@ export async function POST(req: Request) {
     es_bot: false,
   });
 
-  if (excedido(telefono)) {
+  if (!esJefe && excedido(telefono)) {
     return NextResponse.json({ ok: true, skipped: 'rate limit' });
   }
 
   // Responder 200 rápido a Evolution y procesar en background.
   const etiqueta = texto || `[${media?.tipo === 'audio' ? 'nota de voz' : 'imagen'}]`;
-  procesarMensaje({ chatId, telefono, texto, media }).catch((e) => {
+  procesarMensaje({ chatId, telefono, texto, media, esJefe }).catch((e) => {
     console.error('[whatsapp] error procesando', etiqueta, ':', e?.message ?? e);
   });
 

@@ -363,3 +363,46 @@ export async function configurarWebhook(url: string, token?: string): Promise<bo
   }
   return true;
 }
+
+// ============================================================
+// Envío de nota de voz (modo jefe)
+// ============================================================
+
+/** Envía una nota de voz. Evolution convierte el audio a ogg/opus si encoding=true. */
+export async function enviarWhatsAppAudio(telefono: string, audioBase64: string): Promise<boolean> {
+  if (!EVOLUTION_KEY || !audioBase64) return false;
+
+  const numero = extraerTelefono(telefono);
+  if (!numero) return false;
+
+  const url = `${EVOLUTION_URL}/message/sendWhatsAppAudio/${encodeURIComponent(INSTANCE)}`;
+  const body = JSON.stringify({ number: numero, audio: audioBase64, encoding: true, delay: 1200 });
+
+  for (let intento = 0; intento < 3; intento++) {
+    if (intento > 0) await new Promise((r) => setTimeout(r, 1000 * 2 ** (intento - 1)));
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: cabeceras(),
+        body,
+        signal: AbortSignal.timeout(30_000),
+      });
+
+      if (res.ok) return true;
+
+      const detalle = await res.text().catch(() => '');
+      console.error(`[whatsapp] audio ${res.status}: ${detalle.slice(0, 200)}`);
+
+      const transitorio =
+        res.status >= 500 ||
+        res.status === 400 ||
+        detalle.toLowerCase().includes('connection closed') ||
+        detalle.toLowerCase().includes('not connected');
+      if (!transitorio) return false;
+    } catch (e: any) {
+      console.error('[whatsapp] error de red (audio):', e?.message ?? e);
+    }
+  }
+
+  return false;
+}

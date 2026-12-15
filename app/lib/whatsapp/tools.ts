@@ -9,6 +9,7 @@
 
 import { supabase } from '../../supabase';
 import { buscarPrecioRepuesto } from './prices';
+import { escalarAlJefe } from './jefe';
 
 export interface ContextoWhatsApp {
   telefono: string;
@@ -75,8 +76,22 @@ const DECL_BUSCAR_ORDEN = {
   },
 };
 
+const DECL_ESCALAR_JEFE = {
+  name: 'escalar_al_jefe',
+  description:
+    'Usar SOLO cuando no podés responder con certeza (precio que no está cargado, disponibilidad dudosa, datos del local que no tenés). Guarda la consulta del cliente y se la manda al dueño, que responderá. Nunca la uses para inventar una respuesta.',
+  parameters: {
+    type: 'object',
+    properties: {
+      pregunta: { type: 'string', description: 'La consulta del cliente, resumida tal como la hizo.' },
+      contexto: { type: 'string', description: 'Opcional: contexto útil para el dueño (producto, modelo, etc.).' },
+    },
+    required: ['pregunta'],
+  },
+};
+
 export const TOOLS_WHATSAPP = [
-  { functionDeclarations: [DECL_BUSCAR_PRECIO, DECL_BUSCAR_STOCK, DECL_BUSCAR_ORDEN] },
+  { functionDeclarations: [DECL_BUSCAR_PRECIO, DECL_BUSCAR_STOCK, DECL_BUSCAR_ORDEN, DECL_ESCALAR_JEFE] },
 ];
 
 // ============================================================
@@ -180,6 +195,8 @@ export async function ejecutarTool(nombre: string, args: any, ctx: ContextoWhats
         return await buscarStock(args ?? {});
       case 'buscar_orden':
         return await buscarOrden(args ?? {}, ctx);
+      case 'escalar_al_jefe':
+        return await escalarAlJefe(args ?? {}, ctx);
       default:
         return { error: `Herramienta desconocida: ${nombre}` };
     }

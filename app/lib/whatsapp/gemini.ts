@@ -112,3 +112,46 @@ export function textoDe(respuesta: RespuestaGemini): string {
     .join('')
     .trim();
 }
+
+// ============================================================
+// Texto a voz (modo jefe): voz femenina de Gemini
+// ============================================================
+
+export const MODELO_TTS = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
+export const VOZ_TTS = process.env.GEMINI_TTS_VOICE || 'Kore';
+
+export async function generarAudio(texto: string): Promise<{ base64: string; mimeType: string } | null> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  const limpio = String(texto ?? '').trim();
+  if (!apiKey || !limpio) return null;
+
+  const body = {
+    contents: [{ parts: [{ text: limpio.slice(0, 800) }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOZ_TTS } } },
+    },
+  };
+
+  try {
+    const res = await fetch(`${BASE}/models/${MODELO_TTS}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) return null;
+
+    const json: any = await res.json();
+    const partes = json?.candidates?.[0]?.content?.parts ?? [];
+    const parte = partes.find((p: any) => p?.inlineData?.data);
+    if (!parte) return null;
+
+    return {
+      base64: parte.inlineData.data,
+      mimeType: parte.inlineData.mimeType || 'audio/wav',
+    };
+  } catch {
+    return null;
+  }
+}
