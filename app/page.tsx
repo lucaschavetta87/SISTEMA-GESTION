@@ -46,6 +46,8 @@ import GestionUsuarios from "../components/GestionUsuarios";
 
 import WhatsApp from "../components/WhatsApp";
 
+import RegistroEquipos from "../components/RegistroEquipos";
+
 import VideoLlamadas from "../components/VideoLlamadas";
 
 import {
@@ -129,7 +131,7 @@ cantidad: number;
 }
 
 
-type TabKey = "inicio" | "servicio" | "ordenes" | "stock" | "ventas" | "caja" | "clientes" | "presupuestos" | "facturacion" | "usuarios" | "whatsapp";
+type TabKey = "inicio" | "servicio" | "ordenes" | "registro_equipos" | "stock" | "ventas" | "caja" | "clientes" | "presupuestos" | "facturacion" | "usuarios" | "whatsapp";
 
 
 // =======================
@@ -514,7 +516,7 @@ setLoading(false);
 
 const primerTab = (s: Sesion): TabKey => {
 
-const orden: TabKey[] = ["inicio", "ventas", "caja", "stock", "servicio", "ordenes", "presupuestos", "clientes", "whatsapp", "facturacion", "usuarios"];
+const orden: TabKey[] = ["inicio", "ventas", "caja", "stock", "servicio", "ordenes", "registro_equipos", "presupuestos", "clientes", "whatsapp", "facturacion", "usuarios"];
 
 return orden.find((t) => tieneModulo(s, t)) ?? "inicio";
 
@@ -823,6 +825,8 @@ onToggleMenu={() => setMenuAbierto((v) => !v)}
 {activeTab === "servicio" && <Servicio onSave={guardarOrden} darkMode={darkMode} sucursales={sucursales} sucursalId={sucursalActivaId} />}
 
 {activeTab === "ordenes" && <Ordenes ordenes={ordenes} setOrdenes={setOrdenes} stock={stock} setStock={setStock} darkMode={darkMode} sucursales={sucursales} />}
+
+{activeTab === "registro_equipos" && <RegistroEquipos darkMode={darkMode} />}
 
 {activeTab === "stock" && <Stock stock={stock} setStock={setStock} darkMode={darkMode} sucursalId={sucursalActivaId} sucursales={sucursales} />}
 

@@ -27,6 +27,7 @@ export const MODULOS: ModuloDef[] = [
   { id: 'inicio', etiqueta: 'Inicio', icono: '🏠' },
   { id: 'servicio', etiqueta: 'Ingreso Equipo', icono: '🛠️' },
   { id: 'ordenes', etiqueta: 'Ordenes Taller', icono: '📋' },
+  { id: 'registro_equipos', etiqueta: 'Registro Equipos', icono: '🗂️', soloAdmin: true },
   { id: 'ventas', etiqueta: 'Punto de Venta', icono: '💰' },
   { id: 'stock', etiqueta: 'Inventario (Stock)', icono: '📦' },
   { id: 'caja', etiqueta: 'Caja y Cierres', icono: '💵' },

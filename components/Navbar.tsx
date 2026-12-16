@@ -36,7 +36,7 @@ export default function Navbar({
   const ve = (modulo: string) => tieneModulo(sesion, modulo);
 
   // Orden y etiquetas cortas para la barra inferior de móvil.
-  const ORDEN_BARRA = ['inicio', 'ventas', 'ordenes', 'stock', 'whatsapp', 'caja', 'presupuestos', 'clientes', 'servicio', 'facturacion', 'usuarios'];
+  const ORDEN_BARRA = ['inicio', 'ventas', 'ordenes', 'stock', 'whatsapp', 'caja', 'presupuestos', 'clientes', 'servicio', 'registro_equipos', 'facturacion', 'usuarios'];
   const ETIQUETA_CORTA: Record<string, string> = {
     inicio: 'Inicio',
     ventas: 'Ventas',
@@ -47,6 +47,7 @@ export default function Navbar({
     presupuestos: 'Presup.',
     clientes: 'Cta. Cte.',
     servicio: 'Ingreso',
+    registro_equipos: 'Equipos',
     facturacion: 'ARCA',
     usuarios: 'Usuarios',
   };
@@ -132,6 +133,11 @@ export default function Navbar({
         {ve('ordenes') && (
           <button onMouseEnter={() => setHoveredTab('ordenes')} onMouseLeave={() => setHoveredTab(null)} onClick={() => setActiveTab('ordenes')} style={navButtonStyle('ordenes')}>
             <span style={{ width: '20px' }}>📋</span> Ordenes Taller
+          </button>
+        )}
+        {ve('registro_equipos') && (
+          <button onMouseEnter={() => setHoveredTab('registro_equipos')} onMouseLeave={() => setHoveredTab(null)} onClick={() => setActiveTab('registro_equipos')} style={navButtonStyle('registro_equipos')}>
+            <span style={{ width: '20px' }}>🗂️</span> Registro Equipos
           </button>
         )}
 
