@@ -10,6 +10,8 @@ create table if not exists public.registro_equipos (
   modelo                text,
   foto_url              text,
   precio_costo          numeric,
+  moneda                text not null default 'ARS'
+                        check (moneda in ('ARS', 'USD')),
   proveedor             text,
   condicion             text,
   detalles              text,
@@ -20,6 +22,11 @@ create table if not exists public.registro_equipos (
   created_at            timestamptz not null default now(),
   updated_at            timestamptz not null default now()
 );
+
+-- Para bases ya creadas antes de agregar la moneda.
+alter table public.registro_equipos
+  add column if not exists moneda text not null default 'ARS'
+  check (moneda in ('ARS', 'USD'));
 
 create index if not exists registro_equipos_estado_idx on public.registro_equipos (estado);
 create index if not exists registro_equipos_creado_idx on public.registro_equipos (created_at desc);

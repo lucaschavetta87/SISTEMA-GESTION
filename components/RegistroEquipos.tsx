@@ -20,6 +20,7 @@ interface Equipo {
   modelo: string | null;
   foto_url: string | null;
   precio_costo: number | string | null;
+  moneda: 'ARS' | 'USD' | null;
   proveedor: string | null;
   condicion: string | null;
   detalles: string | null;
@@ -45,6 +46,7 @@ const FORM_VACIO = {
   modelo: '',
   foto_url: '',
   precio_costo: '',
+  moneda: 'ARS' as 'ARS' | 'USD',
   proveedor: '',
   condicion: '',
   detalles: '',
@@ -54,10 +56,13 @@ const FORM_VACIO = {
 type EstadoFiltro = 'todos' | 'stock' | 'vendido';
 type Orden = 'reciente' | 'nombre' | 'precio_asc' | 'precio_desc';
 
-function fmtMoneda(valor: unknown): string {
+function fmtMoneda(valor: unknown, moneda: string = 'ARS'): string {
   const n = Number(valor);
   if (!Number.isFinite(n) || n <= 0) return '—';
-  return '$' + n.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+  if (moneda === 'USD') {
+    return 'US$ ' + n.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+  }
+  return '$ ' + n.toLocaleString('es-AR', { maximumFractionDigits: 0 });
 }
 
 function numeroONull(valor: string): number | null {
@@ -231,6 +236,7 @@ export default function RegistroEquipos({ darkMode = true }: Props) {
       modelo: form.modelo.trim() || null,
       foto_url: form.foto_url || null,
       precio_costo: numeroONull(form.precio_costo),
+      moneda: form.moneda || 'ARS',
       proveedor: form.proveedor.trim() || null,
       condicion: form.condicion.trim() || null,
       detalles: form.detalles.trim() || null,
@@ -261,6 +267,7 @@ export default function RegistroEquipos({ darkMode = true }: Props) {
       modelo: eq.modelo ?? '',
       foto_url: eq.foto_url ?? '',
       precio_costo: eq.precio_costo === null ? '' : String(eq.precio_costo),
+      moneda: eq.moneda === 'USD' ? 'USD' : 'ARS',
       proveedor: eq.proveedor ?? '',
       condicion: eq.condicion ?? '',
       detalles: eq.detalles ?? '',
@@ -317,10 +324,28 @@ export default function RegistroEquipos({ darkMode = true }: Props) {
   const totales = useMemo(() => {
     const stock = equipos.filter((e) => e.estado === 'stock');
     const vendidos = equipos.filter((e) => e.estado === 'vendido');
-    const costoStock = stock.reduce((acc, e) => acc + (Number(e.precio_costo) || 0), 0);
-    const estimadoStock = stock.reduce((acc, e) => acc + (Number(e.precio_final_estimado) || 0), 0);
-    return { stock: stock.length, vendidos: vendidos.length, costoStock, estimadoStock };
+    const sumar = (lista: Equipo[], campo: 'precio_costo' | 'precio_final_estimado') => {
+      const r = { ARS: 0, USD: 0 };
+      for (const e of lista) {
+        const m = e.moneda === 'USD' ? 'USD' : 'ARS';
+        r[m] += Number(e[campo]) || 0;
+      }
+      return r;
+    };
+    return {
+      stock: stock.length,
+      vendidos: vendidos.length,
+      costoStock: sumar(stock, 'precio_costo'),
+      estimadoStock: sumar(stock, 'precio_final_estimado'),
+    };
   }, [equipos]);
+
+  const montoMixto = (m: { ARS: number; USD: number }): string => {
+    const partes: string[] = [];
+    if (m.ARS > 0) partes.push(fmtMoneda(m.ARS, 'ARS'));
+    if (m.USD > 0) partes.push(fmtMoneda(m.USD, 'USD'));
+    return partes.join(' · ') || '—';
+  };
 
   const costo = numeroONull(form.precio_costo) ?? 0;
   const estimado = numeroONull(form.precio_final_estimado) ?? 0;
@@ -394,8 +419,8 @@ export default function RegistroEquipos({ darkMode = true }: Props) {
         {[
           { etiqueta: 'En stock', valor: String(totales.stock), color: '#10b981' },
           { etiqueta: 'Vendidos', valor: String(totales.vendidos), color: '#f59e0b' },
-          { etiqueta: 'Costo en stock', valor: fmtMoneda(totales.costoStock), color: theme.text },
-          { etiqueta: 'Valor estimado', valor: fmtMoneda(totales.estimadoStock), color: '#6366f1' },
+          { etiqueta: 'Costo en stock', valor: montoMixto(totales.costoStock), color: theme.text },
+          { etiqueta: 'Valor estimado', valor: montoMixto(totales.estimadoStock), color: '#6366f1' },
         ].map((t) => (
           <div key={t.etiqueta} style={{ ...cardStyle, padding: '14px 16px' }}>
             <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: theme.subtext, fontWeight: 700 }}>
@@ -444,6 +469,14 @@ export default function RegistroEquipos({ darkMode = true }: Props) {
           <div>
             <label style={labelStyle}>Precio de costo</label>
             <input type="number" min="0" step="0.01" placeholder="0" value={form.precio_costo} onChange={(e) => setForm({ ...form, precio_costo: e.target.value })} style={inputStyle} />
+          </div>
+
+          <div>
+            <label style={labelStyle}>Moneda</label>
+            <select value={form.moneda} onChange={(e) => setForm({ ...form, moneda: e.target.value as 'ARS' | 'USD' })} style={inputStyle}>
+              <option value="ARS">Pesos (ARS)</option>
+              <option value="USD">Dólares (USD)</option>
+            </select>
           </div>
 
           <div>
@@ -576,8 +609,13 @@ export default function RegistroEquipos({ darkMode = true }: Props) {
                     <div style={{ fontSize: '0.75rem', color: theme.subtext, marginTop: '2px' }}>
                       {[eq.tipo_equipo, eq.condicion, eq.proveedor].filter(Boolean).join(' · ') || 'Sin datos'}
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: theme.text, marginTop: '3px', fontWeight: 700 }}>
-                      Costo {fmtMoneda(eq.precio_costo)} → Est. {fmtMoneda(eq.precio_final_estimado)}
+                    <div style={{ fontSize: '0.78rem', color: theme.text, marginTop: '3px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span>Costo {fmtMoneda(eq.precio_costo, eq.moneda ?? 'ARS')} → Est. {fmtMoneda(eq.precio_final_estimado, eq.moneda ?? 'ARS')}</span>
+                      {eq.moneda === 'USD' && (
+                        <span style={{ fontSize: '0.6rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, backgroundColor: 'rgba(59,130,246,0.15)', color: '#3b82f6' }}>
+                          USD
+                        </span>
+                      )}
                     </div>
                     {eq.detalles && (
                       <div style={{ fontSize: '0.72rem', color: theme.subtext, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
