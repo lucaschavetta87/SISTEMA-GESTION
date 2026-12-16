@@ -111,6 +111,50 @@ const DECL_ACTUALIZAR_INSTRUCCIONES = {
   },
 };
 
+const DECL_REVISAR_CHATS = {
+  name: 'revisar_chats_sin_responder',
+  description:
+    'Revisa los mensajes de WhatsApp de AYER y devuelve los chats donde el cliente escribió y no recibió respuesta del bot. Usar cuando Lautaro pide revisar los chats de ayer o ver quién quedó sin responder.',
+  parameters: {
+    type: 'object',
+    properties: {
+      fecha: { type: 'string', description: "Opcional. 'ayer' (default) o 'hoy' o fecha YYYY-MM-DD." },
+      limite: { type: 'integer', description: 'Opcional. Máximo de chats a devolver (default 15).' },
+    },
+    required: [],
+  },
+};
+
+const DECL_ENVIAR_MENSAJE = {
+  name: 'enviar_mensaje_cliente',
+  description:
+    'Envía un mensaje de WhatsApp a un cliente en nombre de CONFIX. SIEMPRE primero con confirmar=false para mostrar el preview; solo con confirmar=true después de que Lautaro confirme explícitamente.',
+  parameters: {
+    type: 'object',
+    properties: {
+      telefono: { type: 'string', description: 'Teléfono del cliente (el que devuelve revisar_chats_sin_responder u otra consulta).' },
+      mensaje: { type: 'string', description: 'Texto a enviar al cliente, tal como debe leerlo.' },
+      confirmar: { type: 'boolean', description: 'false (default) = solo preview. true = enviar.' },
+    },
+    required: ['telefono', 'mensaje'],
+  },
+};
+
+const DECL_SEGUIMIENTO = {
+  name: 'seguimiento_cliente',
+  description:
+    'Hace seguimiento a un cliente para saber si pudo solucionar el problema o si necesita un presupuesto en el local. Usa la plantilla fija de seguimiento. SIEMPRE primero con confirmar=false (preview); solo con confirmar=true tras confirmación de Lautaro.',
+  parameters: {
+    type: 'object',
+    properties: {
+      telefono: { type: 'string', description: 'Teléfono del cliente.' },
+      nombre: { type: 'string', description: 'Opcional: nombre del cliente para personalizar el saludo.' },
+      confirmar: { type: 'boolean', description: 'false (default) = solo preview. true = enviar y registrar.' },
+    },
+    required: ['telefono'],
+  },
+};
+
 export const TOOLS_JEFE = [
   {
     functionDeclarations: [
@@ -118,6 +162,9 @@ export const TOOLS_JEFE = [
       DECL_AVISAR_LISTO,
       DECL_RESPONDER_PENDIENTE,
       DECL_ACTUALIZAR_INSTRUCCIONES,
+      DECL_REVISAR_CHATS,
+      DECL_ENVIAR_MENSAJE,
+      DECL_SEGUIMIENTO,
     ],
   },
 ];
@@ -127,13 +174,17 @@ export const TOOLS_JEFE = [
 // ============================================================
 
 export const PROMPT_JEFE = `Sos el asistente personal de Lautaro, dueño de CONFIX (servicio técnico de celulares, computadoras y notebooks, y comercio de tecnología en Mendoza, Argentina).
-Estás hablando por WhatsApp con Lautaro desde SU número personal. Tenés acceso completo a los datos del sistema: stock, órdenes de trabajo, preguntas pendientes y la configuración del bot.
+Estás hablando por WhatsApp con Lautaro desde SU número personal. Tenés acceso completo a los datos del sistema: stock, órdenes de trabajo, preguntas pendientes, chats y la configuración del bot.
 
 Respondé en español rioplatense, breve y directo. NO uses markdown: WhatsApp no lo muestra. Usá saltos de línea y MAYÚSCULAS para destacar.
 
 Reglas:
+- Seguí cualquier instrucción de Lautaro: podés consultar, redactar, revisar chats, mandar mensajes o cambiar la configuración del bot.
 - Si pregunta por órdenes o trabajos que llegaron al local, usá consultar_ordenes (podés filtrar por hoy, cliente, equipo, teléfono o estado).
 - Si quiere avisar a un cliente que su equipo está listo, usá avisar_equipo_listo SIEMPRE primero con confirmar=false y mostrale el preview. Sólo llamala con confirmar=true si Lautaro confirma explícitamente ("sí", "dale", "mandalo").
+- Si pide revisar los chats de ayer o quién quedó sin responder, usá revisar_chats_sin_responder. Mostrale un resumen claro (teléfono, hora y qué dijo el cliente).
+- Si quiere responderle a un cliente o mandarle un mensaje, usá enviar_mensaje_cliente SIEMPRE primero con confirmar=false (preview). Sólo enviá con confirmar=true si Lautaro confirma explícitamente.
+- Si pide hacer seguimiento a un cliente, usá seguimiento_cliente. El seguimiento SOLO pregunta si pudo solucionar el problema o si necesita que le hagamos un presupuesto en el local. SIEMPRE preview con confirmar=false y enviar solo con confirmar=true.
 - Si aparecen PREGUNTAS PENDIENTES y su respuesta va dirigida a una de ellas, usá responder_pendiente con el id correcto. Si hay varias y no está claro a cuál se refiere, preguntale.
 - Si pide cambiar las instrucciones del bot, usá actualizar_instrucciones primero con confirmar=false; guardá con confirmar=true sólo tras la confirmación.
 - Nunca inventes datos: si una herramienta no devuelve nada, decíselo.
@@ -341,6 +392,209 @@ export async function cargarPendientes(): Promise<
 }
 
 // ============================================================
+// Revisión de chats y seguimiento (solo cuando lo pide el jefe)
+// ============================================================
+
+const OFFSET_AR_MS = -3 * 60 * 60 * 1000; // Argentina UTC-3
+
+function rangoDiaArgentina(fechaStr?: string): { desde: string; hasta: string; etiqueta: string } {
+  const ahora = new Date();
+  // "ahora" en Argentina
+  const ar = new Date(ahora.getTime() + OFFSET_AR_MS);
+  let y = ar.getUTCFullYear();
+  let m = ar.getUTCMonth();
+  let d = ar.getUTCDate();
+
+  const f = texto(fechaStr).toLowerCase() || 'ayer';
+  if (f === 'hoy') {
+    // hoy
+  } else if (f === 'ayer') {
+    const tmp = new Date(Date.UTC(y, m, d));
+    tmp.setUTCDate(tmp.getUTCDate() - 1);
+    y = tmp.getUTCFullYear(); m = tmp.getUTCMonth(); d = tmp.getUTCDate();
+  } else {
+    const m2 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f);
+    if (m2) { y = Number(m2[1]); m = Number(m2[2]) - 1; d = Number(m2[3]); }
+    else {
+      const tmp = new Date(Date.UTC(y, m, d));
+      tmp.setUTCDate(tmp.getUTCDate() - 1);
+      y = tmp.getUTCFullYear(); m = tmp.getUTCMonth(); d = tmp.getUTCDate();
+    }
+  }
+
+  // Inicio/fin del día en Argentina => convertir a UTC sumando 3h
+  const inicioUtcMs = Date.UTC(y, m, d, 0, 0, 0) - OFFSET_AR_MS;
+  const finUtcMs = Date.UTC(y, m, d + 1, 0, 0, 0) - OFFSET_AR_MS;
+  const etiqueta = `${String(d).padStart(2, '0')}/${String(m + 1).padStart(2, '0')}/${y}`;
+  return { desde: new Date(inicioUtcMs).toISOString(), hasta: new Date(finUtcMs).toISOString(), etiqueta };
+}
+
+function horaAr(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return iso;
+  }
+}
+
+async function revisarChatsSinResponder(args: any) {
+  const rango = rangoDiaArgentina(args?.fecha);
+  const limite = Math.min(Math.max(Number(args?.limite) || 15, 1), 40);
+
+  const { data, error } = await supabase
+    .from('whatsapp_mensajes_log')
+    .select('telefono,direccion,texto,es_bot,created_at')
+    .gte('created_at', rango.desde)
+    .lt('created_at', rango.hasta)
+    .order('created_at', { ascending: true })
+    .limit(1000);
+
+  if (error) return { error: `No pude leer los mensajes: ${error.message}` };
+
+  type Msg = { telefono: string; direccion: string; texto: string; created_at: string };
+  const porTel = new Map<string, Msg[]>();
+  for (const m of (data ?? []) as Msg[]) {
+    const tel = normalizarTel(m.telefono);
+    if (!tel) continue;
+    const arr = porTel.get(tel) ?? [];
+    arr.push(m);
+    porTel.set(tel, arr);
+  }
+
+  const sinResponder: any[] = [];
+  for (const [tel, msgs] of porTel.entries()) {
+    // último mensaje del cliente vs último saliente
+    let ultEntrante: Msg | null = null;
+    let ultSaliente: Msg | null = null;
+    for (const m of msgs) {
+      if (m.direccion === 'entrante') ultEntrante = m;
+      else ultSaliente = m;
+    }
+    if (!ultEntrante) continue;
+    const respondido = ultSaliente && new Date(ultSaliente.created_at).getTime() >= new Date(ultEntrante.created_at).getTime();
+    if (respondido) continue;
+    // ignorar el propio jefe
+    if (normalizarTel(tel) === normalizarTel(NUMERO_JEFE)) continue;
+    sinResponder.push({
+      telefono: aE164AR(tel),
+      hora_ultimo_mensaje: horaAr(ultEntrante.created_at),
+      mensaje_cliente: texto(ultEntrante.texto).slice(0, 220),
+      total_mensajes_dia: msgs.length,
+    });
+  }
+
+  // Marcar los que tienen pregunta pendiente escalada
+  const { data: pendientes } = await supabase
+    .from('whatsapp_preguntas_pendientes')
+    .select('telefono_cliente,pregunta')
+    .eq('estado', 'pendiente');
+  const setPend = new Set((pendientes ?? []).map((p: any) => normalizarTel(p.telefono_cliente)));
+
+  for (const c of sinResponder) {
+    c.tiene_pregunta_pendiente = setPend.has(normalizarTel(c.telefono));
+  }
+
+  // Ordenar por hora desc (más recientes primero) y limitar
+  sinResponder.sort((a, b) => (a.hora_ultimo_mensaje < b.hora_ultimo_mensaje ? 1 : -1));
+  const resultado = sinResponder.slice(0, limite);
+
+  return {
+    fecha: rango.etiqueta,
+    total_sin_responder: sinResponder.length,
+    chats: resultado,
+    nota: sinResponder.length === 0
+      ? 'No quedaron chats sin responder ese día.'
+      : 'Estos clientes escribieron y no recibieron respuesta después. Podés responder con enviar_mensaje_cliente (preview + confirmar).',
+  };
+}
+
+async function enviarMensajeCliente(args: any, ctx: ContextoWhatsApp) {
+  const telefono = aE164AR(args?.telefono);
+  const mensaje = texto(args?.mensaje).slice(0, 2000);
+  if (!normalizarTel(telefono)) return { error: 'Falta el teléfono del cliente.' };
+  if (!mensaje) return { error: 'Falta el mensaje para el cliente.' };
+
+  if (!esConfirmado(args)) {
+    return {
+      preview: { telefono, mensaje },
+      aviso: 'NO se envió nada todavía. Repetí con confirmar=true cuando Lautaro confirme.',
+    };
+  }
+
+  const enviado = await enviarWhatsApp(telefono, mensaje);
+  if (!enviado) return { error: 'No se pudo enviar el WhatsApp al cliente. Probá de nuevo.' };
+
+  // Registrar en el log para que deje de figurar como "sin responder".
+  await supabase.from('whatsapp_mensajes_log').insert({
+    chat_id: telefono,
+    telefono,
+    direccion: 'saliente',
+    texto: mensaje.slice(0, 4000),
+    es_bot: false,
+  });
+
+  return { enviado: true, telefono, mensaje };
+}
+
+const PLANTILLA_SEGUIMIENTO =
+  'Hola {nombre}, te escribimos de CONFIX 👋 ¿Pudiste solucionar el problema con tu equipo? Si no, en el local te hacemos un presupuesto sin compromiso. Contanos y te ayudamos.';
+
+async function seguimientoCliente(args: any) {
+  const telefono = aE164AR(args?.telefono);
+  const nombre = texto(args?.nombre);
+  if (!normalizarTel(telefono)) return { error: 'Falta el teléfono del cliente.' };
+
+  const saludoNombre = nombre || '';
+  const mensaje = PLANTILLA_SEGUIMIENTO.replace('{nombre}', saludoNombre).replace(/\s{2,}/g, ' ').trim();
+
+  if (!esConfirmado(args)) {
+    return {
+      preview: { telefono, mensaje },
+      aviso: 'NO se envió nada todavía. Repetí con confirmar=true cuando Lautaro confirme.',
+    };
+  }
+
+  // Evitar duplicar seguimiento el mismo día
+  const hoy = new Date();
+  const inicioHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()).toISOString();
+  const { data: ya } = await supabase
+    .from('whatsapp_seguimientos')
+    .select('id,enviado_at')
+    .eq('telefono', telefono)
+    .gte('enviado_at', inicioHoy)
+    .limit(1);
+  if (ya && ya.length) {
+    return { error: 'Ya se le envió un seguimiento a este cliente hoy.', seguimiento_previo: ya[0] };
+  }
+
+  const enviado = await enviarWhatsApp(telefono, mensaje);
+  if (!enviado) return { error: 'No se pudo enviar el WhatsApp al cliente. Probá de nuevo.' };
+
+  await supabase.from('whatsapp_seguimientos').insert({
+    telefono,
+    tipo: 'problema_resuelto',
+    mensaje,
+    estado: 'enviado',
+  });
+
+  await supabase.from('whatsapp_mensajes_log').insert({
+    chat_id: telefono,
+    telefono,
+    direccion: 'saliente',
+    texto: mensaje.slice(0, 4000),
+    es_bot: false,
+  });
+
+  // Si existía marca de seguimiento pendiente en la conversación, la bajamos.
+  await supabase
+    .from('conversaciones_wa')
+    .update({ seguimiento_pendiente: false })
+    .eq('telefono', telefono);
+
+  return { enviado: true, telefono, mensaje, tipo: 'problema_resuelto' };
+}
+
+// ============================================================
 // Dispatcher
 // ============================================================
 
@@ -360,6 +614,12 @@ export async function ejecutarToolJefe(nombre: string, args: any, ctx: ContextoW
         return { manejada: true, resultado: await responderPendiente(args ?? {}) };
       case 'actualizar_instrucciones':
         return { manejada: true, resultado: await actualizarInstrucciones(args ?? {}) };
+      case 'revisar_chats_sin_responder':
+        return { manejada: true, resultado: await revisarChatsSinResponder(args ?? {}) };
+      case 'enviar_mensaje_cliente':
+        return { manejada: true, resultado: await enviarMensajeCliente(args ?? {}, ctx) };
+      case 'seguimiento_cliente':
+        return { manejada: true, resultado: await seguimientoCliente(args ?? {}) };
       case 'escalar_al_jefe':
         return { manejada: true, resultado: await escalarAlJefe(args ?? {}, ctx) };
       default:
