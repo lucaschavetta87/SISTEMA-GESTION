@@ -3,23 +3,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 
-import {
-
-BarChart,
-
-Bar,
-
-XAxis,
-
-YAxis,
-
-CartesianGrid,
-
-Tooltip,
-
-ResponsiveContainer
-
-} from "recharts";
+/* Recharts se usa dentro de components/Dashboard.tsx */
 
 
 import { supabase } from "./supabase";
@@ -49,6 +33,7 @@ import WhatsApp from "../components/WhatsApp";
 import RegistroEquipos from "../components/RegistroEquipos";
 
 import VideoLlamadas from "../components/VideoLlamadas";
+import Dashboard from "../components/Dashboard";
 
 import {
 
@@ -200,174 +185,63 @@ const [loading, setLoading] = useState(false);
 
 const theme = buildTheme(darkMode);
 
-const hoy = new Date().toLocaleDateString("es-AR");
-
 useEffect(() => {
-
-setMenuAbierto(false);
-
+  setMenuAbierto(false);
 }, [activeTab]);
 
 
 // =======================
-
 // Carga de Datos
-
 // =======================
 
-
 useEffect(() => {
-
-const guardada = obtenerSesion();
-
-if (guardada) {
-
-setSesion(guardada);
-
-setSucursalActivaId(guardada.sucursal.id);
-
-setActiveTab(primerTab(guardada));
-
-}
-
+  const guardada = obtenerSesion();
+  if (guardada) {
+    setSesion(guardada);
+    setSucursalActivaId(guardada.sucursal.id);
+    setActiveTab(primerTab(guardada));
+  }
 }, []);
 
-
 useEffect(() => {
-
-if (!sesion) return;
-
-if (sesion.rol === "admin") {
-
-supabase.from("sucursales").select("id, nombre, direccion").order("id", { ascending: true })
-
-.then(({ data }) => { if (data) setSucursales(data as any); });
-
-} else {
-
-setSucursales([{ id: sesion.sucursal.id, nombre: sesion.sucursal.nombre, direccion: "" }]);
-
-}
-
-const recargar = async () => setCierreAbierto(await obtenerCierreAbierto(sesion.id));
-
-recargar();
-
+  if (!sesion) return;
+  if (sesion.rol === "admin") {
+    supabase.from("sucursales").select("id, nombre, direccion").order("id", { ascending: true })
+      .then(({ data }) => { if (data) setSucursales(data as any); });
+  } else {
+    setSucursales([{ id: sesion.sucursal.id, nombre: sesion.sucursal.nombre, direccion: "" }]);
+  }
+  const recargar = async () => setCierreAbierto(await obtenerCierreAbierto(sesion.id));
+  recargar();
 }, [sesion?.id]);
 
-
 useEffect(() => {
-
-if (sesion && sucursalActivaId) cargarDatos(sucursalActivaId);
-
+  if (sesion && sucursalActivaId) cargarDatos(sucursalActivaId);
 }, [sesion?.id, sucursalActivaId]);
 
-
 const recargarCaja = async () => {
-
-if (!sesion) return;
-
-setCierreAbierto(await obtenerCierreAbierto(sesion.id));
-
+  if (!sesion) return;
+  setCierreAbierto(await obtenerCierreAbierto(sesion.id));
 };
-
 
 const cargarDatos = async (sucursalId: number) => {
+  try {
+    setLoading(true);
+    const [sRes, oRes, vRes] = await Promise.all([
+      supabase.from("stock").select("*").eq("sucursal_id", sucursalId).order("nombre", { ascending: true }),
+      supabase.from("ordenes").select("*").eq("sucursal_id", sucursalId).order("id", { ascending: false }),
+      supabase.from("ventas").select("*").eq("sucursal_id", sucursalId).order("id", { ascending: false })
+    ]);
 
-try {
-
-setLoading(true);
-
-const [sRes, oRes, vRes] = await Promise.all([
-
-supabase.from("stock").select("*").eq("sucursal_id", sucursalId).order("nombre", { ascending: true }),
-
-supabase.from("ordenes").select("*").eq("sucursal_id", sucursalId).order("id", { ascending: false }),
-
-supabase.from("ventas").select("*").eq("sucursal_id", sucursalId).order("id", { ascending: false })
-
-]);
-
-
-if (sRes.data) setStock(sRes.data as StockItem[]);
-
-if (oRes.data) setOrdenes(oRes.data as Orden[]);
-
-if (vRes.data) setVentas(vRes.data as Venta[]);
-
-} catch (error) {
-
-console.error("Error al cargar datos:", error);
-
-} finally {
-
-setLoading(false);
-
-}
-
+    if (sRes.data) setStock(sRes.data as StockItem[]);
+    if (oRes.data) setOrdenes(oRes.data as Orden[]);
+    if (vRes.data) setVentas(vRes.data as Venta[]);
+  } catch (error) {
+    console.error("Error al cargar datos:", error);
+  } finally {
+    setLoading(false);
+  }
 };
-
-
-// =======================
-
-// Lógica de Negocio
-
-// =======================
-
-
-const datosGraficoVentas = useMemo(() => {
-
-const ultimos7Dias = [...Array(7)].map((_, i) => {
-
-const d = new Date();
-
-d.setDate(d.getDate() - i);
-
-return d.toLocaleDateString("es-AR");
-
-}).reverse();
-
-
-return ultimos7Dias.map((fecha) => {
-
-const vDia = ventas.filter(v => v.fecha?.includes(fecha)).reduce((acc, v) => acc + (Number(v.total) || 0), 0);
-
-const señasDia = ordenes.filter(o => o.fecha?.includes(fecha)).reduce((acc, o) => acc + (Number(o.seña) || 0), 0);
-
-const saldosDia = ordenes.filter(o => o.estado_orden === "Entregado" && o.fecha_entrega?.includes(fecha)).reduce((acc, o) => acc + (Number(o.saldo) || 0), 0);
-
-return {
-
-fecha: fecha.split("/")[0] + "/" + fecha.split("/")[1],
-
-total: vDia + señasDia + saldosDia
-
-};
-
-});
-
-}, [ventas, ordenes]);
-
-
-const totalVentasCaja = useMemo(() => {
-
-const vDia = ventas.filter(v => v.fecha?.includes(hoy)).reduce((acc, v) => acc + (Number(v.total) || 0), 0);
-
-const sDia = ordenes.filter(o => o.fecha?.includes(hoy)).reduce((acc, o) => acc + (Number(o.seña) || 0), 0);
-
-const saldosDia = ordenes.filter(o => o.estado_orden === "Entregado" && o.fecha_entrega?.includes(hoy)).reduce((acc, o) => acc + (Number(o.saldo) || 0), 0);
-
-return vDia + sDia + saldosDia;
-
-}, [ventas, ordenes, hoy]);
-
-
-const totalPorCobrar = useMemo(() =>
-
-ordenes.filter(o => o.estado_orden !== "Entregado").reduce((acc, o) => acc + (Number(o.saldo) || 0), 0)
-
-, [ordenes]);
-
 
 const guardarOrden = async (nueva: any) => {
 
@@ -664,158 +538,7 @@ onToggleMenu={() => setMenuAbierto((v) => !v)}
 
 <div style={{ maxWidth: "1360px", margin: "0 auto" }}>
 
-{activeTab === "inicio" && (
-
-<div style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
-
-<header>
-
-<h1 style={{ fontSize: "2.2rem", fontWeight: 800, margin: 0 }}>Overview</h1>
-
-<p style={{ color: theme.subtext }}>Bienvenido, Resumen de actividad.</p>
-
-</header>
-
-
-<section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "24px" }}>
-
-<div style={{ backgroundColor: theme.card, padding: "24px", borderRadius: "20px", boxShadow: theme.shadow }}>
-
-<div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px" }}>
-
-<span style={{ color: theme.subtext, fontWeight: 600, fontSize: "0.9rem" }}>Caja de hoy</span>
-
-<div style={{ backgroundColor: "#EDE9FE", padding: "6px 8px", borderRadius: "10px", color: "#8B5CF6" }}>💵</div>
-
-</div>
-
-<div style={{ fontSize: "2rem", fontWeight: 800 }}>${totalVentasCaja.toLocaleString("es-AR")}</div>
-
-</div>
-
-
-<div style={{ backgroundColor: theme.card, padding: "24px", borderRadius: "20px", boxShadow: theme.shadow }}>
-
-<div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px" }}>
-
-<span style={{ color: theme.subtext, fontWeight: 600, fontSize: "0.9rem" }}>Equipos en taller</span>
-
-<div style={{ backgroundColor: "#DBEAFE", padding: "6px 8px", borderRadius: "10px", color: "#3B82F6" }}>📱</div>
-
-</div>
-
-<div style={{ fontSize: "2rem", fontWeight: 800 }}>{ordenes.filter(o => o.estado_orden !== "Entregado").length}</div>
-
-</div>
-
-
-<div style={{ backgroundColor: theme.card, padding: "24px", borderRadius: "20px", boxShadow: theme.shadow }}>
-
-<div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px" }}>
-
-<span style={{ color: theme.subtext, fontWeight: 600, fontSize: "0.9rem" }}>Deuda CC</span>
-
-<div style={{ backgroundColor: "#FEE2E2", padding: "6px 8px", borderRadius: "10px", color: "#EF4444" }}>⏳</div>
-
-</div>
-
-<div style={{ fontSize: "2rem", fontWeight: 800 }}>${totalPorCobrar.toLocaleString("es-AR")}</div>
-
-</div>
-
-</section>
-
-
-<section style={{ backgroundColor: theme.card, padding: "24px", borderRadius: "20px", boxShadow: theme.shadow }}>
-
-<h3 style={{ marginBottom: "18px", fontWeight: 700 }}>Ingresos últimos 7 días</h3>
-
-<div style={{ width: "100%", height: 280 }}>
-
-<ResponsiveContainer width="100%" height="100%">
-
-<BarChart data={datosGraficoVentas}>
-
-<CartesianGrid strokeDasharray="3 3" vertical={false} stroke={darkMode ? "#334155" : "#E5E7EB"} />
-
-<XAxis dataKey="fecha" axisLine={false} tickLine={false} tick={{ fill: theme.subtext, fontSize: 12 }} />
-
-<YAxis axisLine={false} tickLine={false} tick={{ fill: theme.subtext, fontSize: 12 }} tickFormatter={(v) => `$${v}`} />
-
-<Tooltip cursor={{ fill: darkMode ? "#111827" : "#F3F4F6", opacity: 0.6 }} contentStyle={{ borderRadius: "12px", border: "none", boxShadow: theme.shadow }} />
-
-<Bar dataKey="total" fill={theme.sidebar} radius={[6, 6, 0, 0]} />
-
-</BarChart>
-
-</ResponsiveContainer>
-
-</div>
-
-</section>
-
-
-<section style={{ backgroundColor: theme.card, padding: "24px", borderRadius: "20px", boxShadow: theme.shadow }}>
-
-<h3 style={{ marginBottom: "18px", fontWeight: 700 }}>Transacciones recientes</h3>
-
-<div style={{ overflowX: "auto" }}>
-
-<table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
-
-<thead>
-
-<tr style={{ textAlign: "left", borderBottom: `1px solid ${darkMode ? "#334155" : "#E5E7EB"}`, color: theme.subtext }}>
-
-<th style={{ padding: "10px 8px" }}>ID</th>
-
-<th>Nombre</th>
-
-<th>Estado</th>
-
-<th>Monto</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-{ordenes.slice(0, 5).map((o) => (
-
-<tr key={o.id} style={{ borderBottom: `1px solid ${darkMode ? "#1e293b" : "#F9FAFB"}` }}>
-
-<td style={{ padding: "10px 8px", fontWeight: 600 }}>#{o.id.toString().slice(-3)}</td>
-
-<td>{o.nombre}</td>
-
-<td>
-
-<span style={{ padding: "4px 12px", borderRadius: "999px", fontSize: "0.75rem", fontWeight: 600, backgroundColor: o.estado_orden === "Entregado" ? "#D1FAE5" : "#FEF3C7", color: o.estado_orden === "Entregado" ? "#065F46" : "#92400E" }}>
-
-{o.estado_orden?.toUpperCase() || "PENDIENTE"}
-
-</span>
-
-</td>
-
-<td style={{ fontWeight: 700 }}>${o.presupuesto_total?.toLocaleString("es-AR") || "0"}</td>
-
-</tr>
-
-))}
-
-</tbody>
-
-</table>
-
-</div>
-
-</section>
-
-</div>
-
-)}
+{activeTab === "inicio" && <Dashboard darkMode={darkMode} sesion={sesion} />}
 
 
 {activeTab !== "inicio" && (
