@@ -88,6 +88,19 @@ async function yaProcesado(messageId: string): Promise<boolean> {
   }
 }
 
+async function estaPausado(telefono: string): Promise<boolean> {
+  try {
+    const { data } = await supabase
+      .from('conversaciones_wa')
+      .select('bot_pausado')
+      .eq('telefono', telefono)
+      .maybeSingle();
+    return data?.bot_pausado === true;
+  } catch {
+    return false;
+  }
+}
+
 async function registrarLog(entrada: {
   message_id?: string | null;
   chat_id: string;
@@ -253,6 +266,12 @@ async function procesarMensaje(entrada: {
     respuesta = 'No pude generar una respuesta. ¿Podés reformular tu consulta?';
   }
 
+  // Si alguien respondió a mano desde el módulo, no responder en este chat.
+  if (!esJefe && (await estaPausado(telefono))) {
+    console.log('[whatsapp] chat pausado por intervención manual, no se responde a', telefono);
+    return;
+  }
+
   await guardarHistorial(telefono, [
     ...historial,
     { rol: 'user', texto: textoHistorial },
@@ -381,6 +400,10 @@ export async function POST(req: Request) {
     texto: texto || `[${media?.tipo === 'audio' ? 'nota de voz' : 'imagen'}]`,
     es_bot: false,
   });
+
+  if (!esJefe && (await estaPausado(telefono))) {
+    return NextResponse.json({ ok: true, skipped: 'pausado por intervención manual' });
+  }
 
   if (!esJefe && excedido(telefono)) {
     return NextResponse.json({ ok: true, skipped: 'rate limit' });

@@ -13,6 +13,7 @@ interface Chat {
   ultimoMensaje: string;
   fecha: string | null;
   foto: string | null;
+  bot_pausado?: boolean;
 }
 
 interface Mensaje {
@@ -146,6 +147,8 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
   const [errorMensajes, setErrorMensajes] = useState('');
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [botPausado, setBotPausado] = useState(false);
+  const [reactivando, setReactivando] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   // BOT
@@ -197,15 +200,17 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
     setCargandoMensajes(true);
     setErrorMensajes('');
     try {
-      const res = await fetch(`/api/whatsapp/messages?chatId=${encodeURIComponent(chat.chatId)}`, {
+      const res = await fetch(`/api/whatsapp/messages?chatId=${encodeURIComponent(chat.chatId)}&telefono=${encodeURIComponent(chat.telefono)}`, {
         cache: 'no-store',
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || 'No se pudieron cargar los mensajes.');
       setMensajes(Array.isArray(json.mensajes) ? json.mensajes : []);
+      setBotPausado(json?.bot_pausado === true);
     } catch (e: any) {
       setErrorMensajes(e?.message || 'Error de red al cargar los mensajes.');
       setMensajes([]);
+      setBotPausado(false);
     } finally {
       setCargandoMensajes(false);
     }
@@ -240,13 +245,36 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
       if (!res.ok || !json.ok) throw new Error(json?.error || 'No se pudo enviar.');
 
       setTexto('');
-      setToast({ tipo: 'ok', texto: 'Mensaje enviado.' });
+      setBotPausado(true);
+      setToast({ tipo: 'ok', texto: 'Mensaje enviado. El bot quedó pausado en este chat.' });
       await cargarMensajes(seleccionado);
       await cargarChats();
     } catch (e: any) {
       setToast({ tipo: 'err', texto: e?.message || 'Error al enviar.' });
     } finally {
       setEnviando(false);
+    }
+  };
+
+  const reactivarBot = async () => {
+    if (!seleccionado || reactivando) return;
+    setReactivando(true);
+    try {
+      const res = await fetch('/api/whatsapp/pausa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ telefono: seleccionado.telefono, pausado: false }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json?.error || 'No se pudo reactivar el bot.');
+      setBotPausado(false);
+      setToast({ tipo: 'ok', texto: 'Bot reactivado en este chat.' });
+      await cargarMensajes(seleccionado);
+      await cargarChats();
+    } catch (e: any) {
+      setToast({ tipo: 'err', texto: e?.message || 'Error al reactivar el bot.' });
+    } finally {
+      setReactivando(false);
     }
   };
 
@@ -551,8 +579,13 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
                       </span>
                       <span style={{ fontSize: '0.65rem', color: theme.subtext, flex: '0 0 auto' }}>{fmtFecha(c.fecha)}</span>
                     </div>
-                    <div style={{ fontSize: '0.74rem', color: theme.subtext, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {fmtTelefono(c.telefono)}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: theme.subtext }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fmtTelefono(c.telefono)}</span>
+                      {c.bot_pausado && (
+                        <span style={{ fontSize: '0.6rem', fontWeight: 700, padding: '1px 6px', borderRadius: 999, backgroundColor: '#fef3c7', color: '#92400e', flex: '0 0 auto' }}>
+                          ⏸ manual
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: '0.76rem', color: theme.subtext, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {c.ultimoMensaje || '(sin texto)'}
@@ -579,10 +612,28 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
                     </div>
                     <div style={{ fontSize: '0.72rem', color: theme.subtext }}>{fmtTelefono(seleccionado.telefono)}</div>
                   </div>
-                  <button onClick={() => cargarMensajes(seleccionado)} disabled={cargandoMensajes} style={{ ...boton('secundario'), padding: '8px 12px' }}>
-                    {cargandoMensajes ? '…' : '🔄'}
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
+                    {botPausado && (
+                      <button
+                        onClick={reactivarBot}
+                        disabled={reactivando}
+                        title="El bot no responde en este chat porque respondiste a mano"
+                        style={{ ...boton('peligro'), padding: '7px 11px', fontSize: '0.72rem', backgroundColor: '#f59e0b' }}
+                      >
+                        {reactivando ? 'Reactivando…' : '▶ Reactivar bot'}
+                      </button>
+                    )}
+                    <button onClick={() => cargarMensajes(seleccionado)} disabled={cargandoMensajes} style={{ ...boton('secundario'), padding: '8px 12px' }}>
+                      {cargandoMensajes ? '…' : '🔄'}
+                    </button>
+                  </div>
                 </div>
+
+                {botPausado && (
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#92400e', backgroundColor: darkMode ? 'rgba(245,158,11,0.12)' : '#fffbeb', border: '1px solid #fde68a', padding: '8px 10px', borderRadius: '8px' }}>
+                    ⏸ Bot pausado en este chat por respuesta manual. No responde automáticamente hasta que toques “Reactivar bot”.
+                  </div>
+                )}
 
                 {errorMensajes && (
                   <div style={{ fontSize: '0.78rem', color: theme.danger, background: darkMode ? '#3f1f24' : '#fef2f2', padding: '8px 10px', borderRadius: '8px' }}>

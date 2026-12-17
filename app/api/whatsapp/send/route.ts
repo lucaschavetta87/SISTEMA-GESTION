@@ -38,5 +38,20 @@ export async function POST(req: Request) {
     /* la tabla puede no existir todavía */
   }
 
-  return NextResponse.json({ ok: true });
+  // Intervención manual: pausar el bot SOLO en este chat hasta que se reactive.
+  try {
+    await supabase.from('conversaciones_wa').upsert(
+      {
+        telefono,
+        bot_pausado: true,
+        bot_pausado_at: new Date().toISOString(),
+        ultima_interaccion: new Date().toISOString(),
+      },
+      { onConflict: 'telefono' },
+    );
+  } catch {
+    /* si falla, el mensaje ya se envió; no bloqueamos la respuesta */
+  }
+
+  return NextResponse.json({ ok: true, bot_pausado: true });
 }

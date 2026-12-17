@@ -10,8 +10,14 @@ create table if not exists public.conversaciones_wa (
   historial jsonb not null default '[]'::jsonb,
   ultima_interaccion timestamptz not null default now(),
   seguimiento_pendiente boolean not null default false,
+  bot_pausado boolean not null default false,
+  bot_pausado_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+-- Pausa del bot por chat tras respuesta manual desde el módulo WhatsApp.
+alter table public.conversaciones_wa add column if not exists bot_pausado boolean not null default false;
+alter table public.conversaciones_wa add column if not exists bot_pausado_at timestamptz;
 
 create index if not exists conversaciones_wa_ultima_idx
   on public.conversaciones_wa (ultima_interaccion desc);

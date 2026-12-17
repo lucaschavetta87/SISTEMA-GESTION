@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { listarMensajes, evolutionConfigurado } from '../../../../app/lib/whatsapp/evolution';
+import { listarMensajes, evolutionConfigurado, extraerTelefono } from '../../../../app/lib/whatsapp/evolution';
+import { supabase } from '../../../../app/supabase';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const chatId = (searchParams.get('chatId') || '').trim();
+  const telefono = extraerTelefono(searchParams.get('telefono') || chatId);
 
   if (!chatId) {
     return NextResponse.json({ error: 'Falta chatId.', mensajes: [] }, { status: 400 });
@@ -21,7 +23,18 @@ export async function GET(req: Request) {
 
   try {
     const mensajes = await listarMensajes(chatId);
-    return NextResponse.json({ mensajes });
+    let bot_pausado = false;
+    try {
+      const { data } = await supabase
+        .from('conversaciones_wa')
+        .select('bot_pausado')
+        .eq('telefono', telefono)
+        .maybeSingle();
+      bot_pausado = data?.bot_pausado === true;
+    } catch {
+      bot_pausado = false;
+    }
+    return NextResponse.json({ mensajes, bot_pausado });
   } catch (e: any) {
     return NextResponse.json(
       { error: e?.message || 'No se pudieron cargar los mensajes.', mensajes: [] },
