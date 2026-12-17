@@ -660,7 +660,7 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
 
                   {mensajes.map((m, i) => (
                     <div
-                      key={m.id || i}
+                      key={`${m.id || 'msg'}-${i}`}
                       style={{
                         alignSelf: m.deMi ? 'flex-end' : 'flex-start',
                         maxWidth: '82%',
