@@ -131,21 +131,21 @@ const APP_TITLE = "CONFIX";
 
 const buildTheme = (darkMode: boolean) => ({
 
-bg: darkMode ? "#0f172a" : "#F9FAFB",
+bg: darkMode ? "#0f172a" : "#f5f7fb",
 
-sidebar: darkMode ? "#1e293b" : "#6366F1",
+sidebar: darkMode ? "#0f172a" : "#FFFFFF",
 
 card: darkMode ? "#1e293b" : "#FFFFFF",
 
-text: darkMode ? "#f8fafc" : "#111827",
+text: darkMode ? "#f8fafc" : "#0f172a",
 
-subtext: darkMode ? "#94a3b8" : "#6B7280",
+subtext: darkMode ? "#94a3b8" : "#64748b",
 
-accent: "#8B5CF6",
+accent: "#4f46e5",
 
-border: "transparent",
+border: darkMode ? "#334155" : "#e2e8f0",
 
-shadow: "0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -2px rgba(0, 0, 0, 0.02)"
+shadow: darkMode ? "0 8px 24px rgba(0,0,0,0.35)" : "0 8px 24px rgba(15, 23, 42, 0.06)"
 
 });
 
@@ -184,6 +184,12 @@ const [loading, setLoading] = useState(false);
 
 
 const theme = buildTheme(darkMode);
+
+useEffect(() => {
+  if (typeof document !== "undefined") {
+    document.body.dataset.theme = darkMode ? "dark" : "light";
+  }
+}, [darkMode]);
 
 useEffect(() => {
   setMenuAbierto(false);
@@ -455,55 +461,37 @@ setErrorLogin("");
 
 
 if (!sesion) {
-
 return (
-
-<div style={{ minHeight: "100vh", backgroundColor: "#6366F1", display: "flex", justifyContent: "center", alignItems: "center", padding: "16px", boxSizing: "border-box", fontFamily: "sans-serif" }}>
-
-<form onSubmit={handleLogin} className="confix-login" style={{ backgroundColor: "#FFFFFF", padding: "40px", borderRadius: "24px", width: "100%", maxWidth: "380px", textAlign: "center", boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)" }}>
-
-<h1 style={{ fontWeight: 900, color: "#111827", marginBottom: "8px", fontSize: "1.8rem" }}>CON<span style={{ color: "#6366F1" }}>-FIX</span></h1>
-
-<p style={{ color: "#6B7280", fontSize: "0.8rem", margin: "0 0 24px" }}>Sistema de gestión · ingresá con tu usuario</p>
-
-<input type="text" placeholder="Usuario" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" style={{ width: "100%", padding: "12px", marginBottom: "15px", borderRadius: "10px", border: "1px solid #E5E7EB", outline: "none" }} />
-
-<input type="password" placeholder="Contraseña" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" style={{ width: "100%", padding: "12px", marginBottom: "12px", borderRadius: "10px", border: "1px solid #E5E7EB", outline: "none" }} />
-
+<div style={{ minHeight: "100vh", background: "radial-gradient(1000px 500px at 15% 0%, rgba(79,70,229,0.10), transparent 55%), radial-gradient(800px 500px at 100% 100%, rgba(14,165,233,0.08), transparent 55%), #f5f7fb", display: "flex", justifyContent: "center", alignItems: "center", padding: "20px", boxSizing: "border-box", fontFamily: "'Inter', system-ui, sans-serif" }}>
+<form onSubmit={handleLogin} className="confix-login" style={{ backgroundColor: "#FFFFFF", padding: "36px", borderRadius: "20px", width: "100%", maxWidth: "390px", textAlign: "center", boxShadow: "0 20px 50px rgba(15,23,42,0.10)", border: "1px solid #e2e8f0" }}>
+<div style={{ width: 52, height: 52, borderRadius: 14, backgroundColor: "#4f46e5", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 14px", boxShadow: "0 8px 18px rgba(79,70,229,0.30)", fontSize: "1.4rem" }}>🔧</div>
+<h1 style={{ fontWeight: 800, color: "#0f172a", marginBottom: "6px", fontSize: "1.65rem", letterSpacing: "-0.03em" }}>CON<span style={{ color: "#4f46e5" }}>FIX</span></h1>
+<p style={{ color: "#64748b", fontSize: "0.82rem", margin: "0 0 26px" }}>Sistema de gestión · ingresá con tu usuario</p>
+<div style={{ textAlign: "left", marginBottom: "6px", fontSize: "0.72rem", fontWeight: 700, color: "#475569" }}>USUARIO</div>
+<input type="text" placeholder="Usuario" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" style={{ width: "100%", padding: "12px 14px", marginBottom: "14px", borderRadius: "10px", border: "1px solid #e2e8f0", outline: "none", fontSize: "0.9rem", boxSizing: "border-box" }} />
+<div style={{ textAlign: "left", marginBottom: "6px", fontSize: "0.72rem", fontWeight: 700, color: "#475569" }}>CONTRASEÑA</div>
+<input type="password" placeholder="Contraseña" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" style={{ width: "100%", padding: "12px 14px", marginBottom: "14px", borderRadius: "10px", border: "1px solid #e2e8f0", outline: "none", fontSize: "0.9rem", boxSizing: "border-box" }} />
 {errorLogin && (
-
-<div style={{ color: "#DC2626", backgroundColor: "#FEE2E2", padding: "9px", borderRadius: "8px", fontSize: "0.8rem", marginBottom: "12px", fontWeight: 600 }}>
-
+<div style={{ color: "#b91c1c", backgroundColor: "#fef2f2", border: "1px solid #fecaca", padding: "10px", borderRadius: "10px", fontSize: "0.8rem", marginBottom: "14px", fontWeight: 600 }}>
 {errorLogin}
-
 </div>
-
 )}
-
-<button type="submit" disabled={cargandoLogin} style={{ width: "100%", padding: "12px", borderRadius: "10px", border: "none", backgroundColor: cargandoLogin ? "#A5B4FC" : "#6366F1", color: "#FFFFFF", fontWeight: 600, cursor: "pointer" }}>
-
+<button type="submit" disabled={cargandoLogin} style={{ width: "100%", padding: "12px", borderRadius: "10px", border: "none", backgroundColor: cargandoLogin ? "#a5b4fc" : "#4f46e5", color: "#FFFFFF", fontWeight: 700, cursor: "pointer", fontSize: "0.9rem", boxShadow: "0 8px 18px rgba(79,70,229,0.25)" }}>
 {cargandoLogin ? "Ingresando…" : "Entrar"}
-
 </button>
-
+<div style={{ marginTop: "18px", fontSize: "0.7rem", color: "#94a3b8" }}>CONFIX · Mendoza, Argentina</div>
 </form>
-
 </div>
-
 );
-
 }
 
-
 return (
 
-<div style={{ display: "flex", minHeight: "100vh", backgroundColor: theme.bg, color: theme.text, fontFamily: "'Inter', sans-serif" }}>
+<div className="confix-shell" style={{ display: "flex", minHeight: "100vh", backgroundColor: theme.bg, color: theme.text, fontFamily: "'Inter', system-ui, sans-serif" }}>
 
 {menuAbierto && <div className="confix-backdrop" onClick={() => setMenuAbierto(false)} />}
 
-<aside className="confix-aside" style={{ width: "260px", backgroundColor: theme.sidebar, padding: "32px 18px", display: "flex", flexDirection: "column", gap: "24px", flexShrink: 0 }}>
-
-<h2 style={{ color: "#FFFFFF", fontWeight: 800, margin: "0 0 16px 14px", fontSize: "1.3rem" }}>{APP_TITLE}</h2>
+<aside className="confix-aside" style={{ width: "260px", backgroundColor: theme.sidebar, padding: "0", display: "flex", flexDirection: "column", gap: "0", flexShrink: 0, borderRight: `1px solid ${theme.border}` }}>
 
 <Navbar
 
@@ -534,7 +522,7 @@ onToggleMenu={() => setMenuAbierto((v) => !v)}
 </aside>
 
 
-<main className="confix-main" style={{ flexGrow: 1, padding: "40px 52px", overflowY: "auto" }}>
+<main className="confix-main" style={{ flexGrow: 1, padding: "32px 40px", overflowY: "auto", minWidth: 0 }}>
 
 <div style={{ maxWidth: "1360px", margin: "0 auto" }}>
 
@@ -543,7 +531,7 @@ onToggleMenu={() => setMenuAbierto((v) => !v)}
 
 {activeTab !== "inicio" && (
 
-<section className="confix-section" style={{ backgroundColor: theme.card, borderRadius: "24px", padding: "28px", boxShadow: theme.shadow, minHeight: "70vh" }}>
+<section className="confix-section" style={{ backgroundColor: theme.card, borderRadius: "18px", padding: "26px", boxShadow: theme.shadow, border: `1px solid ${theme.border}`, minHeight: "70vh" }}>
 
 {activeTab === "servicio" && <Servicio onSave={guardarOrden} darkMode={darkMode} sucursales={sucursales} sucursalId={sucursalActivaId} />}
 

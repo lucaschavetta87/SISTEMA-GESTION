@@ -1,90 +1,118 @@
 @import "tailwindcss";
 
-/* --- VARIABLES DE COLOR CONTROL CEL --- */
+/* ==========================================================================
+   CONFIX – Tema SaaS claro (base visual)
+   Solo estética: no define lógica ni comportamiento.
+   ========================================================================== */
+
 :root {
-  --background: #0f172a; /* Azul noche profundo */
-  --foreground: #f8fafc; /* Blanco azulado */
-  --card-bg: #1e293b;    /* Gris azulado para tarjetas */
-  --border: #334155;     /* Color de bordes sutiles */
-  --accent: #3b82f6;     /* Azul ControlCel */
-  --success: #10b981;    /* Verde ARCA */
+  --background: #f5f7fb;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --foreground: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --success: #10b981;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 18px 45px rgba(15, 23, 42, 0.09);
+  --radius: 14px;
 }
 
-/* --- ESTILOS BASE --- */
-body {
-  background-color: var(--background) !important;
-  color: var(--foreground) !important;
+* { box-sizing: border-box; }
+
+html, body {
   margin: 0;
   padding: 0;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  transition: background-color 0.3s ease;
+  min-height: 100%;
 }
 
-/* --- TRUCO MAESTRO: FORZAR MODO OSCURO EN TODO EL SISTEMA --- */
-/* Esto detecta cualquier div que tenga fondo blanco y lo vuelve oscuro automáticamente */
-div[style*="background-color: rgb(255, 255, 255)"], 
-div[style*="background-color: #fff"],
-div[style*="background-color: white"],
-div[style*="background: white"],
-div[style*="background: #fff"] {
-  background-color: var(--card-bg) !important;
-  border-color: var(--border) !important;
-  color: var(--foreground) !important;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.3) !important;
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* --- INPUTS Y FORMULARIOS UNIFICADOS --- */
+/* Scrollbar limpio */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; background-clip: padding-box; border: 2px solid transparent; }
+
+/* Inputs: aspecto SaaS limpio (respetando el tema oscuro si se activa) */
 input, select, textarea {
-  background-color: #0f172a !important; /* Fondo más oscuro para los inputs */
-  color: #f8fafc !important;
-  border: 1px solid var(--border) !important;
-  border-radius: 10px !important;
-  padding: 10px !important;
-  outline: none;
-  transition: border-color 0.2s;
-}
-
-input:focus, select:focus {
-  border-color: var(--accent) !important;
-}
-
-input::placeholder {
-  color: #64748b;
-}
-
-/* --- SCROLLBAR ESTILO DARK --- */
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--background);
-}
-
-::-webkit-scrollbar-thumb {
-  background: #334155;
+  font-family: inherit;
   border-radius: 10px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+body:not([data-theme="dark"]) input:not([type="checkbox"]):not([type="radio"]),
+body:not([data-theme="dark"]) select,
+body:not([data-theme="dark"]) textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid var(--border) !important;
 }
 
-/* --- ESTILOS PARA LAS TARJETAS (DASHBOARD) --- */
-.dashboard-card {
-  background-color: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 24px;
-  padding: 25px;
-  transition: transform 0.2s ease;
+body:not([data-theme="dark"]) input:not([type="checkbox"]):not([type="radio"]):focus,
+body:not([data-theme="dark"]) select:focus,
+body:not([data-theme="dark"]) textarea:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+  outline: none !important;
 }
 
-.dashboard-card:hover {
-  transform: translateY(-5px);
+body:not([data-theme="dark"]) input::placeholder,
+body:not([data-theme="dark"]) textarea::placeholder {
+  color: #94a3b8 !important;
 }
 
-/* --- PREVENCIÓN PARA IMPRESIÓN --- */
-/* Esto asegura que los tickets NO salgan negros al imprimir */
+body:not([data-theme="dark"]) input[type="checkbox"],
+body:not([data-theme="dark"]) input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+/* Botones: transición y cursor suaves */
+button {
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+button:hover:not(:disabled) { filter: brightness(0.97); }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { cursor: not-allowed; }
+
+/* Tablas más legibles */
+table { border-collapse: collapse; }
+th { letter-spacing: 0.02em; }
+tbody tr { transition: background-color 0.12s ease; }
+
+/* Clases utilitarias para el shell */
+.confix-shell {
+  background:
+    radial-gradient(1200px 600px at 100% -10%, rgba(79, 70, 229, 0.07), transparent 60%),
+    var(--background);
+}
+
+.confix-section {
+  background-color: var(--surface) !important;
+}
+
+/* Foco accesible */
+:focus-visible {
+  outline: 2px solid rgba(79, 70, 229, 0.55);
+  outline-offset: 2px;
+}
+
+/* Impresión: mantener tickets en blanco */
 @media print {
   body {
     background-color: #fff !important;
@@ -96,75 +124,4 @@ input::placeholder {
     border-color: #000 !important;
     box-shadow: none !important;
   }
-}
-/* ==========================================================================
-   RESPONSIVE
-   Clases utilitarias que se activan en pantallas chicas. Como los estilos de
-   los componentes son inline, usamos !important dentro de la media query.
-   ========================================================================== */
-
-.confix-topbar { display: none; }
-.confix-backdrop { display: none; }
-
-@media (max-width: 768px) {
-  html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
-
-  /* Evita el zoom automático de iOS al enfocar un input. */
-  input, select, textarea { font-size: 16px !important; }
-
-  /* Layout principal */
-  .confix-main { padding: 14px 10px !important; }
-  .confix-section { padding: 14px !important; border-radius: 16px !important; }
-  .confix-aside { display: none !important; }
-  .confix-nav { transform: translateX(-100%); box-shadow: 0 0 60px rgba(0,0,0,0.5); }
-  .confix-nav.abierta { transform: translateX(0); }
-  .confix-backdrop { display: block; position: fixed; inset: 0; background: rgba(2,6,23,0.6); z-index: 999; }
-  .confix-topbar {
-    display: flex;
-    position: sticky;
-    top: 0;
-    z-index: 900;
-    margin-bottom: 14px;
-    align-items: center;
-    gap: 10px;
-    background: #1e1b4b;
-    color: #fff;
-    border-radius: 14px;
-    padding: 10px 12px;
-  }
-  .confix-login { padding: 24px !important; }
-
-  /* Helpers de layout */
-  .r-stack { grid-template-columns: 1fr !important; }
-  .r-stack-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .r-col { flex-direction: column !important; }
-  .r-wrap { flex-wrap: wrap !important; }
-  .r-full { width: 100% !important; max-width: 100% !important; }
-  .r-hide-mobile { display: none !important; }
-  .r-pad { padding: 14px !important; }
-  .r-pad-sm { padding: 10px !important; }
-  .r-gap { gap: 12px !important; }
-  .r-center { justify-content: center !important; align-items: center !important; }
-  .r-static { position: static !important; }
-  .r-text-sm { font-size: 0.85rem !important; }
-  .r-table { display: block; overflow-x: auto !important; -webkit-overflow-scrolling: touch; width: 100%; }
-
-  /* Targets táctiles cómodos */
-  button { touch-action: manipulation; }
-}
-
-@media (max-width: 420px) {
-  .r-stack-2 { grid-template-columns: 1fr !important; }
-  .confix-main { padding: 10px 6px !important; }
-  .confix-section { padding: 10px !important; }
-}
-
-/* WhatsApp: en móvil se ve la lista o la conversación, no ambas. */
-.confix-wa-volver { display: none !important; }
-
-@media (max-width: 768px) {
-  .confix-wa-layout { flex-direction: column !important; min-height: 0 !important; }
-  .confix-wa-lista, .confix-wa-chat { flex: 1 1 auto !important; }
-  .confix-wa-lista.oculto-movil, .confix-wa-chat.oculto-movil { display: none !important; }
-  .confix-wa-volver { display: inline-flex !important; }
 }

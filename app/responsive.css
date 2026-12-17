@@ -41,8 +41,10 @@
     right: 0;
     bottom: 0;
     z-index: 1000;
-    background: linear-gradient(180deg, #4f46e5 0%, #6366f1 100%);
-    border-top: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.96);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid #e2e8f0;
+    box-shadow: 0 -4px 18px rgba(15,23,42,0.06);
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     gap: 4px;
     overflow-x: auto;
@@ -57,7 +59,7 @@
     gap: 2px;
     background: transparent;
     border: none;
-    color: #c7d2fe;
+    color: #64748b;
     font-size: 0.6rem;
     font-weight: 700;
     padding: 6px 4px;
@@ -65,7 +67,7 @@
     cursor: pointer;
     touch-action: manipulation;
   }
-  .confix-bottomnav button.activo { background: rgba(255,255,255,0.16); color: #fff; }
+  .confix-bottomnav button.activo { background: #eef2ff; color: #4f46e5; }
   .confix-bottomnav .icono { font-size: 1.15rem; line-height: 1; }
   .confix-bottomnav.oculta { display: none; }
 
