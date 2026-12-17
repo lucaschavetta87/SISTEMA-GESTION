@@ -231,10 +231,10 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
           {editando ? '✏️ EDITANDO PRODUCTO' : '➕ NUEVO REPUESTO / ARTÍCULO'}
         </h3>
         <form onSubmit={guardar} style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <input type="text" placeholder="Código" value={form.codigo} onChange={e => setForm({...form, codigo: e.target.value})} style={inputStyle} />
-          <input type="text" placeholder="Nombre del Producto" value={form.nombre} onChange={e => setForm({...form, nombre: e.target.value})} required style={{...inputStyle, flex: 1, minWidth: '200px'}} />
-          <input type="number" placeholder="Stock" value={form.cantidad} onChange={e => setForm({...form, cantidad: e.target.value})} required style={{...inputStyle, width: '90px'}} />
-          <input type="number" placeholder="Precio $" value={form.precio} onChange={e => setForm({...form, precio: e.target.value})} required style={inputStyle} />
+          <input type="text" placeholder="Código" value={form.codigo ?? ''} onChange={e => setForm({...form, codigo: e.target.value})} style={inputStyle} />
+          <input type="text" placeholder="Nombre del Producto" value={form.nombre ?? ''} onChange={e => setForm({...form, nombre: e.target.value})} required style={{...inputStyle, flex: 1, minWidth: '200px'}} />
+          <input type="number" placeholder="Stock" value={form.cantidad ?? ''} onChange={e => setForm({...form, cantidad: e.target.value})} required style={{...inputStyle, width: '90px'}} />
+          <input type="number" placeholder="Precio $" value={form.precio ?? ''} onChange={e => setForm({...form, precio: e.target.value})} required style={inputStyle} />
           
           {/* CAMPO SELECT DESPLEGABLE PARA ADICIONAR LA CATEGORÍA */}
           <select 
@@ -356,7 +356,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
                 {puedeEditar && (
                   <td style={{ textAlign: 'right' }}>
                     <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                      <button onClick={() => { setForm({ ...item, precio: item.precio_venta || item.precio, imagen_url: item.imagen_url || '', categoria: item.categoria || 'celulares' }); setEditando(true); setMostrarModal(true); }} style={actionBtnStyle('#3b82f6')}>✏️</button>
+                      <button onClick={() => { setForm({ id: item.id ?? '', codigo: item.codigo ?? '', nombre: item.nombre ?? '', cantidad: item.cantidad ?? '', precio: item.precio_venta ?? item.precio ?? '', imagen_url: item.imagen_url ?? '', categoria: item.categoria || 'celulares' }); setEditando(true); setMostrarModal(true); }} style={actionBtnStyle('#3b82f6')}>✏️</button>
                       <button onClick={() => borrarItem(item.id)} style={actionBtnStyle('#ef4444')}>🗑️</button>
                     </div>
                   </td>
