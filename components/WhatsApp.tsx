@@ -256,23 +256,23 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
     }
   };
 
-  const reactivarBot = async () => {
+  const cambiarPausaBot = async (pausar: boolean) => {
     if (!seleccionado || reactivando) return;
     setReactivando(true);
     try {
       const res = await fetch('/api/whatsapp/pausa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ telefono: seleccionado.telefono, pausado: false }),
+        body: JSON.stringify({ telefono: seleccionado.telefono, pausado: pausar }),
       });
       const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json?.error || 'No se pudo reactivar el bot.');
-      setBotPausado(false);
-      setToast({ tipo: 'ok', texto: 'Bot reactivado en este chat.' });
+      if (!res.ok || !json.ok) throw new Error(json?.error || (pausar ? 'No se pudo pausar el bot.' : 'No se pudo reactivar el bot.'));
+      setBotPausado(pausar);
+      setToast({ tipo: 'ok', texto: pausar ? 'Bot pausado en este chat.' : 'Bot reactivado en este chat.' });
       await cargarMensajes(seleccionado);
       await cargarChats();
     } catch (e: any) {
-      setToast({ tipo: 'err', texto: e?.message || 'Error al reactivar el bot.' });
+      setToast({ tipo: 'err', texto: e?.message || (pausar ? 'Error al pausar el bot.' : 'Error al reactivar el bot.') });
     } finally {
       setReactivando(false);
     }
@@ -612,15 +612,24 @@ export default function WhatsApp({ darkMode = false }: WhatsAppProps) {
                     </div>
                     <div style={{ fontSize: '0.72rem', color: theme.subtext }}>{fmtTelefono(seleccionado.telefono)}</div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
-                    {botPausado && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {botPausado ? (
                       <button
-                        onClick={reactivarBot}
+                        onClick={() => cambiarPausaBot(false)}
                         disabled={reactivando}
-                        title="El bot no responde en este chat porque respondiste a mano"
-                        style={{ ...boton('peligro'), padding: '7px 11px', fontSize: '0.72rem', backgroundColor: '#f59e0b' }}
+                        title="Reanudar el bot automático en este chat"
+                        style={{ ...boton('primario'), padding: '7px 11px', fontSize: '0.72rem', backgroundColor: '#f59e0b', color: '#ffffff' }}
                       >
                         {reactivando ? 'Reactivando…' : '▶ Reactivar bot'}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => cambiarPausaBot(true)}
+                        disabled={reactivando}
+                        title="El bot no responderá en este chat hasta que lo reactives"
+                        style={{ ...boton('secundario'), padding: '7px 11px', fontSize: '0.72rem', border: '1px solid #fde68a', backgroundColor: darkMode ? 'rgba(245,158,11,0.12)' : '#fffbeb', color: darkMode ? '#fbbf24' : '#92400e' }}
+                      >
+                        {reactivando ? 'Pausando…' : '⏸ Pausar bot'}
                       </button>
                     )}
                     <button onClick={() => cargarMensajes(seleccionado)} disabled={cargandoMensajes} style={{ ...boton('secundario'), padding: '8px 12px' }}>
