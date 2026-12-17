@@ -313,7 +313,7 @@ export default function GestionUsuarios({ sesion, darkMode = true }: Props) {
                         })
                       }
                     />
-                    ✏️ Puede editar stock (crear, modificar, borrar e importar). Si no, sólo ve la cantidad.
+                    ✏️ Puede editar y borrar stock. Si no, puede ver y agregar productos pero no modificar ni borrar.
                   </label>
                 )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>

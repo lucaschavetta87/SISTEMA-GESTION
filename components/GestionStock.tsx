@@ -103,7 +103,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
   // --- LOGICA DE GUARDADO ---
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!puedeEditar) return alert('No tenés permiso para editar el stock.');
+    if (!puedeEditar && editando) return alert('No tenés permiso para editar el stock.');
     
     let urlDeFoto = form.imagen_url;
 
@@ -213,7 +213,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
       </div>
 
       {/* MODAL FORMULARIO DE CARGA */}
-      {mostrarModal && puedeEditar && (
+      {mostrarModal && (
       <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
         <div style={{ 
           border: editando ? '2px solid #ed8936' : `1px solid ${theme.border}`, 
@@ -271,21 +271,20 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
       </div>
       )}
 
-      {puedeEditar ? (
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button
-            type="button"
-            onClick={() => { setForm({ id: '', codigo: '', nombre: '', cantidad: '', precio: '', imagen_url: '', categoria: 'celulares' }); setEditando(false); setImagenArchivo(null); if (fileInputRef.current) fileInputRef.current.value = ''; setMostrarModal(true); }}
-            style={{ ...btnBaseStyle, backgroundColor: '#3b82f6' }}
-          >
-            ➕ Nuevo producto
-          </button>
-        </div>
-      ) : (
-        <div style={{ fontSize: '0.78rem', color: theme.subtext, fontWeight: 600, textAlign: 'right' }}>
-          👁️ Vista de solo lectura (pedile al admin permiso de edición de stock).
-        </div>
-      )}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+        {!puedeEditar && (
+          <span style={{ fontSize: '0.78rem', color: theme.subtext, fontWeight: 600 }}>
+            👁️ Podés agregar productos. Para editar o borrar, pedile al admin permiso de edición.
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => { setForm({ id: '', codigo: '', nombre: '', cantidad: '', precio: '', imagen_url: '', categoria: 'celulares' }); setEditando(false); setImagenArchivo(null); if (fileInputRef.current) fileInputRef.current.value = ''; setMostrarModal(true); }}
+          style={{ ...btnBaseStyle, backgroundColor: '#3b82f6', marginLeft: 'auto' }}
+        >
+          ➕ Nuevo producto
+        </button>
+      </div>
 
       {/* BUSCADOR DE STOCK */}
       <div style={{ marginBottom: '16px' }}>
