@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../app/supabase';
-import { MODULOS, esAdmin, hashearPassword, type Sesion } from '../app/lib/auth';
+import { MODULOS, PERMISO_STOCK_EDITAR, esAdmin, hashearPassword, type Sesion } from '../app/lib/auth';
 import { historialCierres, listarMovimientos, type CierreHistorial, type Movimiento } from '../app/lib/caja';
 
 interface Props {
@@ -131,12 +131,16 @@ export default function GestionUsuarios({ sesion, darkMode = true }: Props) {
     setGuardando(true);
     try {
       if (form.id) {
+        const modulosGuardar =
+          form.rol === 'admin'
+            ? MODULOS.map((m) => m.id)
+            : form.modulos.filter((m) => m !== PERMISO_STOCK_EDITAR || form.modulos.includes('stock'));
         const payload: any = {
           usuario: form.usuario.trim(),
           nombre: form.nombre.trim(),
           rol: form.rol,
           sucursal_id: form.sucursal_id || null,
-          modulos: form.rol === 'admin' ? MODULOS.map((m) => m.id) : form.modulos,
+          modulos: modulosGuardar,
         };
         if (form.password) payload.password_hash = hashearPassword(form.password);
         const { error } = await supabase.from('usuarios').update(payload).eq('id', form.id);
@@ -150,7 +154,10 @@ export default function GestionUsuarios({ sesion, darkMode = true }: Props) {
             password_hash: hashearPassword(form.password),
             rol: form.rol,
             sucursal_id: form.sucursal_id || null,
-            modulos: form.rol === 'admin' ? MODULOS.map((m) => m.id) : form.modulos,
+            modulos:
+              form.rol === 'admin'
+                ? MODULOS.map((m) => m.id)
+                : form.modulos.filter((m) => m !== PERMISO_STOCK_EDITAR || form.modulos.includes('stock')),
             activo: true,
           },
         ]);
@@ -292,6 +299,23 @@ export default function GestionUsuarios({ sesion, darkMode = true }: Props) {
                 <label style={{ fontSize: '0.72rem', color: theme.subtext, fontWeight: 700, display: 'block', marginBottom: '8px' }}>
                   MÓDULOS A LOS QUE PUEDE ACCEDER
                 </label>
+                {form.modulos.includes('stock') && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: theme.text, backgroundColor: theme.bg, border: `1px solid ${theme.border}`, borderRadius: '10px', padding: '9px', cursor: 'pointer', marginBottom: '10px' }}>
+                    <input
+                      type="checkbox"
+                      checked={form.modulos.includes(PERMISO_STOCK_EDITAR)}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          modulos: e.target.checked
+                            ? [...form.modulos.filter((x) => x !== PERMISO_STOCK_EDITAR), PERMISO_STOCK_EDITAR]
+                            : form.modulos.filter((x) => x !== PERMISO_STOCK_EDITAR),
+                        })
+                      }
+                    />
+                    ✏️ Puede editar stock (crear, modificar, borrar e importar). Si no, sólo ve la cantidad.
+                  </label>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
                   {MODULOS.filter((m) => !m.soloAdmin).map((m) => {
                     const marcado = form.modulos.includes(m.id);
@@ -300,12 +324,16 @@ export default function GestionUsuarios({ sesion, darkMode = true }: Props) {
                         <input
                           type="checkbox"
                           checked={marcado}
-                          onChange={() =>
-                            setForm({
-                              ...form,
-                              modulos: marcado ? form.modulos.filter((x) => x !== m.id) : [...form.modulos, m.id],
-                            })
-                          }
+                          onChange={() => {
+                            let modulos = marcado
+                              ? form.modulos.filter((x) => x !== m.id)
+                              : [...form.modulos, m.id];
+                            // Si se quita el módulo stock, se quita el permiso de edición.
+                            if (m.id === 'stock' && marcado) {
+                              modulos = modulos.filter((x) => x !== PERMISO_STOCK_EDITAR);
+                            }
+                            setForm({ ...form, modulos });
+                          }}
                         />
                         {m.icono} {m.etiqueta}
                       </label>
@@ -357,9 +385,18 @@ export default function GestionUsuarios({ sesion, darkMode = true }: Props) {
                         </span>
                       </td>
                       <td style={{ color: theme.subtext, fontSize: '0.75rem' }}>
-                        {u.rol === 'admin'
-                          ? 'Todos'
-                          : (u.modulos || []).map((m) => MODULOS.find((x) => x.id === m)?.icono || '').join(' ') || '—'}
+                        {u.rol === 'admin' ? (
+                          'Todos'
+                        ) : (
+                          <>
+                            {(u.modulos || []).map((m) => MODULOS.find((x) => x.id === m)?.icono || '').join(' ') || '—'}
+                            {(u.modulos || []).includes('stock') && (
+                              <span style={{ marginLeft: '6px', fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: 999, backgroundColor: (u.modulos || []).includes(PERMISO_STOCK_EDITAR) ? 'rgba(16,185,129,0.18)' : 'rgba(148,163,184,0.2)', color: (u.modulos || []).includes(PERMISO_STOCK_EDITAR) ? '#10b981' : theme.subtext }}>
+                                {(u.modulos || []).includes(PERMISO_STOCK_EDITAR) ? '📦 editar' : '📦 ver'}
+                              </span>
+                            )}
+                          </>
+                        )}
                       </td>
                       <td>
                         <span style={{ color: u.activo ? '#10b981' : '#ef4444', fontWeight: 800, fontSize: '0.75rem' }}>

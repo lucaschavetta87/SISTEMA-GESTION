@@ -551,7 +551,7 @@ onToggleMenu={() => setMenuAbierto((v) => !v)}
 
 {activeTab === "registro_equipos" && <RegistroEquipos darkMode={darkMode} />}
 
-{activeTab === "stock" && <Stock stock={stock} setStock={setStock} darkMode={darkMode} sucursalId={sucursalActivaId} sucursales={sucursales} />}
+{activeTab === "stock" && <Stock stock={stock} setStock={setStock} darkMode={darkMode} sucursalId={sucursalActivaId} sucursales={sucursales} sesion={sesion} />}
 
 {activeTab === "ventas" && <Ventas stock={stock} setStock={setStock} ventas={ventas} setVentas={setVentas} darkMode={darkMode} sesion={sesion} cierre={cierreAbierto} onCambioCaja={recargarCaja} />}
 

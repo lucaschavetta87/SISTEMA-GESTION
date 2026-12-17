@@ -1,8 +1,10 @@
 "use client";
 import React, { useState, useRef, useEffect } from 'react';
 import { supabase } from '../app/supabase';
+import { puedeEditarStock, type Sesion } from '../app/lib/auth';
 
-export default function Stock({ stock, setStock, darkMode = true, sucursalId = null, sucursales = [] }: any) {
+export default function Stock({ stock, setStock, darkMode = true, sucursalId = null, sucursales = [], sesion = null }: any) {
+  const puedeEditar = puedeEditarStock((sesion ?? null) as Sesion | null);
   const [busquedaStock, setBusquedaStock] = useState('');
   const [stockGlobal, setStockGlobal] = useState<any[]>([]);
   const [pagina, setPagina] = useState(1);
@@ -101,6 +103,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
   // --- LOGICA DE GUARDADO ---
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!puedeEditar) return alert('No tenés permiso para editar el stock.');
     
     let urlDeFoto = form.imagen_url;
 
@@ -168,6 +171,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
   };
 
   const borrarItem = async (id: string) => {
+    if (!puedeEditar) return alert('No tenés permiso para editar el stock.');
     if (window.confirm("¿Seguro que querés eliminar este artículo?")) {
       const { error } = await supabase.from('stock').delete().eq('id', id);
       if (!error) {
@@ -209,7 +213,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
       </div>
 
       {/* MODAL FORMULARIO DE CARGA */}
-      {mostrarModal && (
+      {mostrarModal && puedeEditar && (
       <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
         <div style={{ 
           border: editando ? '2px solid #ed8936' : `1px solid ${theme.border}`, 
@@ -267,15 +271,21 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
       </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button
-          type="button"
-          onClick={() => { setForm({ id: '', codigo: '', nombre: '', cantidad: '', precio: '', imagen_url: '', categoria: 'celulares' }); setEditando(false); setImagenArchivo(null); if (fileInputRef.current) fileInputRef.current.value = ''; setMostrarModal(true); }}
-          style={{ ...btnBaseStyle, backgroundColor: '#3b82f6' }}
-        >
-          ➕ Nuevo producto
-        </button>
-      </div>
+      {puedeEditar ? (
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={() => { setForm({ id: '', codigo: '', nombre: '', cantidad: '', precio: '', imagen_url: '', categoria: 'celulares' }); setEditando(false); setImagenArchivo(null); if (fileInputRef.current) fileInputRef.current.value = ''; setMostrarModal(true); }}
+            style={{ ...btnBaseStyle, backgroundColor: '#3b82f6' }}
+          >
+            ➕ Nuevo producto
+          </button>
+        </div>
+      ) : (
+        <div style={{ fontSize: '0.78rem', color: theme.subtext, fontWeight: 600, textAlign: 'right' }}>
+          👁️ Vista de solo lectura (pedile al admin permiso de edición de stock).
+        </div>
+      )}
 
       {/* BUSCADOR DE STOCK */}
       <div style={{ marginBottom: '16px' }}>
@@ -307,7 +317,7 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
               <th>SUCURSAL</th>
               <th>CANTIDAD</th>
               <th>PRECIO UNIT.</th>
-              <th style={{ textAlign: 'right' }}>ACCIONES</th>
+              {puedeEditar && <th style={{ textAlign: 'right' }}>ACCIONES</th>}
             </tr>
           </thead>
           <tbody>
@@ -344,13 +354,14 @@ export default function Stock({ stock, setStock, darkMode = true, sucursalId = n
                   </span>
                 </td>
                 <td style={{ color: theme.text, fontWeight: '700' }}>${Number(item.precio_venta || item.precio).toLocaleString()}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                    {/* FIJAMOS EL RELLENO DEL ESTADO ACÁ SIN ERRORES DE SINTAXIS */}
-                    <button onClick={() => { setForm({ ...item, precio: item.precio_venta || item.precio, imagen_url: item.imagen_url || '', categoria: item.categoria || 'celulares' }); setEditando(true); setMostrarModal(true); }} style={actionBtnStyle('#3b82f6')}>✏️</button>
-                    <button onClick={() => borrarItem(item.id)} style={actionBtnStyle('#ef4444')}>🗑️</button>
-                  </div>
-                </td>
+                {puedeEditar && (
+                  <td style={{ textAlign: 'right' }}>
+                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                      <button onClick={() => { setForm({ ...item, precio: item.precio_venta || item.precio, imagen_url: item.imagen_url || '', categoria: item.categoria || 'celulares' }); setEditando(true); setMostrarModal(true); }} style={actionBtnStyle('#3b82f6')}>✏️</button>
+                      <button onClick={() => borrarItem(item.id)} style={actionBtnStyle('#ef4444')}>🗑️</button>
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

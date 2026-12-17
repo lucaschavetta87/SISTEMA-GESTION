@@ -40,6 +40,15 @@ export const MODULOS: ModuloDef[] = [
 
 export const TODOS_MODULOS = MODULOS.filter((m) => !m.soloAdmin).map((m) => m.id);
 
+// Capacidad extra (no es una pestaña): editar stock. Por defecto sólo admin.
+export const PERMISO_STOCK_EDITAR = 'stock_editar';
+
+export function puedeEditarStock(sesion: Sesion | null): boolean {
+  if (!sesion) return false;
+  if (sesion.rol === 'admin') return true;
+  return Array.isArray(sesion.modulos) && sesion.modulos.includes(PERMISO_STOCK_EDITAR);
+}
+
 // ===================== Passwords =====================
 
 const CLAVE_SESION = 'confix_sesion';
